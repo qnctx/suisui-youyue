@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' as ios;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:suisui_youyue/domain/annual_date.dart';
@@ -28,6 +29,9 @@ void main() {
     expect(api.requests, isEmpty);
     await tester.tap(find.text('妈妈'));
     await tester.pumpAndSettle();
+    expect(find.text('日子详情'), findsOneWidget);
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '父母');
     await tester.enterText(find.byType(TextFormField).last, '');
     await tester.tap(find.text('纪念日'));
@@ -35,6 +39,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('提前 3 天'));
     await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('父母'), findsOneWidget);
+    expect(find.text('提前 3 天'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('纪念日'), findsOneWidget);
     expect(find.text('父母'), findsOneWidget);
@@ -46,6 +54,8 @@ void main() {
     expect(find.textContaining('通知未开启'), findsNothing);
     expect(api.details.values.first.occurrence.calendarYear, 2026);
     await tester.tap(find.text('父母'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('删除记录'));
     await tester.pumpAndSettle();
@@ -152,4 +162,87 @@ void main() {
     expect(find.text('还有 1 天'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('iPhone 从分组表单记录闰月，在详情编辑并删除', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = TestNotifications();
+    final book = testBook(api, () => DateTime(2024, 2, 10, 8));
+    await tester.pumpWidget(SuisuiApp(book: book));
+    await tester.pumpAndSettle();
+    expect(find.byType(ios.CupertinoApp), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('addEvent')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('请填写名称'), findsOneWidget);
+    await tester.enterText(
+      find.byType(ios.CupertinoTextFormFieldRow).first,
+      '外婆',
+    );
+    await tester.tap(find.text('农历'));
+    await tester.pumpAndSettle();
+
+    Future<void> pick(Finder row, int index, {bool cancel = false}) async {
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final wheel = tester.widget<ios.CupertinoPicker>(
+        find.byType(ios.CupertinoPicker),
+      );
+      wheel.scrollController!.jumpToItem(index);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(cancel ? '取消' : '完成').last);
+      await tester.pumpAndSettle();
+    }
+
+    final month = find.byKey(const ValueKey('月份'));
+    await pick(month, 5, cancel: true);
+    expect(
+      find.descendant(of: month, matching: find.text('二月')),
+      findsOneWidget,
+    );
+    await pick(month, 0);
+    await pick(find.byKey(const ValueKey('日期')), 29);
+    final leap = find.byType(ios.CupertinoSwitch);
+    await tester.ensureVisible(leap);
+    await tester.tap(leap);
+    await tester.pumpAndSettle();
+    await pick(find.text('提醒'), Reminder.threeDays.index);
+    expect(find.text(DateAdjustment.shortLunarMonth.message), findsOneWidget);
+    expect(find.text(DateAdjustment.missingLeapMonth.message), findsOneWidget);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(book.upcoming.single.event.date.label, '农历 闰正月三十');
+    expect(api.details.values.first.fireAt.day, 6);
+    await tester.tap(find.text('外婆'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2024年3月9日'), findsOneWidget);
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(ios.CupertinoTextFormFieldRow).first,
+      '临时修改',
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('外婆'), findsOneWidget);
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    final remove = find.text('删除记录');
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.byType(ios.CupertinoAlertDialog), findsOneWidget);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有记录的日子'), findsOneWidget);
+    expect(api.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
