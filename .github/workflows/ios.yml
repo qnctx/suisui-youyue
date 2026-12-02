@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -30,11 +30,20 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build the iPhone simulator app
         run: |
-          flutter build ios --debug --simulator --no-pub
+          cat > "$RUNNER_TEMP/simulator.xcconfig" <<'XCCONFIG'
+          ARCHS[sdk=iphonesimulator*] = arm64 x86_64
+          ONLY_ACTIVE_ARCH[sdk=iphonesimulator*] = NO
+          XCCONFIG
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/simulator.xcconfig" flutter build ios --debug --simulator --no-pub
+          simulator_app=build/ios/iphonesimulator/Runner.app
+          for binary in Runner Frameworks/App.framework/App Frameworks/Flutter.framework/Flutter; do
+            xcrun lipo -verify_arch arm64 x86_64 "$simulator_app/$binary"
+          done
           ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/suisui-ios-simulator.zip"
       - name: Build the unsigned iPhone app
         run: |
           flutter build ios --release --no-codesign --no-pub
+          xcrun lipo -verify_arch arm64 build/ios/iphoneos/Runner.app/Runner
           ditto -c -k --keepParent build/ios/iphoneos/Runner.app "$RUNNER_TEMP/suisui-ios-unsigned.zip"
       - uses: actions/upload-artifact@v7.0.2
         with:
