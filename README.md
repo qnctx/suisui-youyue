@@ -96,15 +96,17 @@ flutter run -d DEVICE_ID
 
 ## 验证记录
 
-2026-12-02 在 Windows 上运行 `flutter analyze`，结果为零提示。运行 `flutter test --concurrency=1`，全部 **21 项**通过。
+2026-12-02 在 macOS 上使用 Flutter 3.50.1 运行 `flutter analyze --no-pub`，结果为零提示。运行 `flutter test --no-pub --concurrency=1`，全部 **23 项**通过。
 
 | 用例 | 复测命令 | 通过数 |
 | --- | --- | --- |
 | 公农历、替代规则及倒数 | `flutter test test/annual_date_test.dart` | 8 |
 | 真实文件保存、重开、编辑和删除 | `flutter test test/event_store_test.dart` | 1 |
 | 提醒、权限、时区与队列恢复 | `flutter test test/reminders_test.dart` | 9 |
-| 界面与完整操作流程 | `flutter test test/app_test.dart` | 3 |
+| 安卓与 iPhone 界面和操作流程 | `flutter test test/app_test.dart` | 5 |
 
-通知测试使用可控时钟、IANA 时区数据库和模拟的系统待发队列。界面测试覆盖增删改、混合历法排序，以及 320 逻辑像素宽、1.8 倍字体下的农历表单。安卓资源通过 `aapt2 compile`，权限和接收器清单已核对。iOS 的 plist、storyboard、工作区与 scheme 引用、Swift Package Manager 配置和图标尺寸已做静态检查。
+通知测试使用可控时钟、IANA 时区数据库和模拟的系统待发队列。两端的界面测试覆盖从列表进入详情、编辑和删除，另有农历替代、iPhone 滚轮的取消和确认，以及 320 逻辑像素宽、1.8 倍字体的窄屏用例。
 
-安卓本机只有 API 35。Flutter 工具链要求至少 API 36，锁定的通知插件要求应用使用 API 37 编译。已按项目决定暂缓接受新增 SDK 组件的许可，APK 构建及安卓真机投递待验证。iOS 工程已配置，Xcode 构建、签名、iPhone 锁屏通知与跨时区真机行为待在 Mac 和设备上验证。
+安卓 release APK 使用 API 37 编译，通过 APK v2 签名校验，并在全新的 Android 36 ARM64 模拟器上安装和冷启动。通过系统界面新增农历记录、授予通知权限后，在 AlarmManager 中查到了应用的待发请求。结束进程后重新打开，记录仍在，可以进入详情、编辑并删除。
+
+在同一台隔离模拟器上将测试日期设为 2027-01-15、时区设为 UTC。登记当天 09:00 的提醒，确认系统已安排该时刻的闹钟后，将应用退到后台并关闭模拟器屏幕。在模拟时间 09:00:02 检查到包含该记录名称的活动通知。
