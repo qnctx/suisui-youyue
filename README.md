@@ -80,6 +80,17 @@ flutter run -d DEVICE_ID
 
 3. 真机首次运行时，在 Xcode 打开 `ios/Runner.xcworkspace`，选择 Runner 的 Signing & Capabilities 并设置自己的开发团队。连接 iPhone、信任开发机、按设备要求开启开发者模式，再选该设备运行。iPhone 通知行为需要在真机上验收。
 
+登录 GitHub 可下载本次构建的两个 iPhone 包，制品保留到 2027-03-02。[模拟器版 ZIP](https://github.com/qnctx/suisui-youyue/actions/runs/46904879101/artifacts/15616744338) · [未签名真机版 ZIP](https://github.com/qnctx/suisui-youyue/actions/runs/46904879101/artifacts/15617328938)
+
+解压 `suisui-ios-simulator.zip`，打开 Xcode 的 Simulator 并启动一台 iPhone。在解压目录执行以下命令即可安装和打开应用。
+
+```sh
+xcrun simctl install booted Runner.app
+xcrun simctl launch booted io.github.qnctx.suisuiYouyue
+```
+
+`suisui-ios-unsigned.zip` 包含面向真机的 release 版 `Runner.app`。要安装到自己的 iPhone，可按上面的第 3 步用自己的 Apple 开发团队签名运行。
+
 ## 真机验收步骤
 
 使用专门的测试记录。如需快速验证 09:00，可先在测试机将当地时间设为测试日 08:55，再打开应用保存记录。手动改时后先回前台让队列重新核对，测试结束后恢复自动时间及时区。
@@ -110,3 +121,5 @@ flutter run -d DEVICE_ID
 安卓 release APK 使用 API 37 编译，通过 APK v2 签名校验，并在全新的 Android 36 ARM64 模拟器上安装和冷启动。通过系统界面新增农历记录、授予通知权限后，在 AlarmManager 中查到了应用的待发请求。结束进程后重新打开，记录仍在，可以进入详情、编辑并删除。
 
 在同一台隔离模拟器上将测试日期设为 2027-01-15、时区设为 UTC。登记当天 09:00 的提醒，确认系统已安排该时刻的闹钟后，将应用退到后台并关闭模拟器屏幕。在模拟时间 09:00:02 检查到包含该记录名称的活动通知。
+
+GitHub Actions 使用 Xcode 26.3 编译了 iOS 15 及以上的模拟器调试版和未签名真机 release 版。下载后复核了两包的 SHA-256、ZIP 完整性、应用标识和最低系统版本。模拟器包的 Runner、App.framework 和 Flutter.framework 均含 ARM64、x86_64 两种架构，真机包的三项均为 ARM64。已在 Xcode 的 iPhone 模拟器上安装并启动。iPhone 真机安装和锁屏通知投递仍待使用 Apple 签名后实测。[iOS 构建记录](https://github.com/qnctx/suisui-youyue/actions/runs/46904879101)
