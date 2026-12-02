@@ -1,0 +1,65 @@
+import 'annual_date.dart';
+
+enum EventKind {
+  birthday('生日'),
+  anniversary('纪念日'),
+  other('其他');
+
+  const EventKind(this.label);
+  final String label;
+}
+
+enum Reminder {
+  off(null, '关闭'),
+  sameDay(0, '当天'),
+  oneDay(1, '提前 1 天'),
+  threeDays(3, '提前 3 天'),
+  sevenDays(7, '提前 7 天');
+
+  const Reminder(this.days, this.label);
+  final int? days;
+  final String label;
+}
+
+class Event {
+  Event({
+    this.id,
+    required String name,
+    required this.kind,
+    required this.date,
+    required this.reminder,
+  }) : name = name.trim() {
+    if (this.name.isEmpty) throw ArgumentError('请填写名称');
+  }
+
+  final int? id;
+  final String name;
+  final EventKind kind;
+  final AnnualDate date;
+  final Reminder reminder;
+
+  Map<String, Object?> toMap() => {
+    'name': name,
+    'kind': kind.name,
+    'calendar': date.calendar.name,
+    'year': date.year,
+    'month': date.month,
+    'day': date.day,
+    'leapMonth': date.leapMonth,
+    'reminder': reminder.name,
+  };
+
+  factory Event.fromMap(int id, Map<String, Object?> row) => Event(
+    id: id,
+    name: row['name'] as String,
+    kind: EventKind.values.byName(row['kind'] as String),
+    date: AnnualDate(
+      calendar: CalendarKind.values.byName(row['calendar'] as String),
+      year: row['year'] as int?,
+      month: row['month'] as int,
+      day: row['day'] as int,
+      leapMonth: row['leapMonth'] as bool,
+    ),
+    reminder: Reminder.values.byName(row['reminder'] as String),
+  );
+}

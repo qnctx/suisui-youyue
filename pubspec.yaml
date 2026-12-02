@@ -1,0 +1,29 @@
+name: suisui_youyue
+description: 岁岁有约，按公历或农历逐年提醒重要日子。
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  crypto: ^3.0.8
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: 23.0.4
+  flutter_timezone: ^5.1.1
+  lunar: ^1.7.9
+  material_ui: ^1.1.0
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  sembast: ^3.10.1
+  timezone: ^0.11.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
