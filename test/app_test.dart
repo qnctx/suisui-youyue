@@ -245,4 +245,48 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('小屏 iPhone 在深色大字体下可查看和编辑长名称记录', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final book = testBook(TestNotifications(), () => DateTime(2024, 2, 10, 8));
+    await tester.pumpWidget(SuisuiApp(book: book));
+    await tester.pumpAndSettle();
+    const name = '外公外婆结婚纪念日';
+    final saved = book.save(
+      Event(
+        name: name,
+        kind: EventKind.anniversary,
+        date: AnnualDate(calendar: CalendarKind.lunar, month: 12, day: 30),
+        reminder: Reminder.off,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await saved;
+    await tester.pumpAndSettle();
+    expect(find.text(name).hitTestable(), findsOneWidget);
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    final month = find.byKey(const ValueKey('月份'));
+    await tester.ensureVisible(month);
+    await tester.tap(month);
+    await tester.pumpAndSettle();
+    expect(find.byType(ios.CupertinoPicker), findsOneWidget);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(book.upcoming.single.event.date.label, '农历 腊月三十');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

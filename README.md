@@ -4,7 +4,11 @@
 
 ## 使用
 
-在首页选择「新增日子」，填写名称、类型、历法和月日，按需填写原始年份或勾选农历闰月。保存前可看到下次公历日期和替代原因。首页按下次发生日期从近到远排列，当天显示「今天」。点开记录可编辑，编辑页右上角可删除。
+安卓点首页右下角的「新增日子」，iPhone 点右上角的加号。填写名称、类型、历法和月日，按需填写原始年份或勾选农历闰月。保存前可看到下次公历日期、替代原因和提醒时间。
+
+首页按下次发生日期从近到远排列，当天显示「今天」。点开日子进入详情，点「编辑」可修改。安卓使用 Material 卡片和选项，删除按钮在编辑页右上角。iPhone 使用分组列表和表单，月份、日期和提醒可用滚轮选择，点「完成」确认或点「取消」放弃该次选择。删除按钮在编辑页底部。
+
+两个版本选用 Flutter 应用「忆辰」作为产品参考，共用本项目的日期规则、本机记录和通知排程。[产品选型与 GitHub 调研](docs/github-references.md#双端开发选型)
 
 ## 日期规则
 
@@ -58,9 +62,10 @@ flutter test
 ```sh
 flutter run -d DEVICE_ID
 flutter build apk --debug
+flutter build apk --release
 ```
 
-构建成功后，调试安装包位于 `build/app/outputs/flutter-apk/app-debug.apk`。
+调试安装包位于 `build/app/outputs/flutter-apk/app-debug.apk`，release 模式的安装包位于 `build/app/outputs/flutter-apk/app-release.apk`。当前工程使用调试密钥为测试安装包签名。
 
 ### iPhone
 

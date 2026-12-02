@@ -137,6 +137,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 itemBuilder: (_, i) {
                   final entry = entries[i];
                   if (iosStyle) {
+                    final countdown = entry.occurrence.countdown(today);
+                    final date =
+                        '${entry.event.kind.label} · ${entry.event.date.label}';
+                    final inlineCountdown =
+                        MediaQuery.sizeOf(context).width >=
+                        MediaQuery.textScalerOf(context).scale(350);
                     return ClipRRect(
                       borderRadius: BorderRadius.vertical(
                         top: i == 0 ? const Radius.circular(14) : Radius.zero,
@@ -160,12 +166,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               ),
                               title: Text(entry.event.name, maxLines: 2),
                               subtitle: Text(
-                                '${entry.event.kind.label} · ${entry.event.date.label}',
-                                maxLines: 2,
+                                inlineCountdown ? date : '$countdown\n$date',
+                                maxLines: inlineCountdown ? 2 : 4,
                               ),
-                              additionalInfo: Text(
-                                entry.occurrence.countdown(today),
-                              ),
+                              additionalInfo: inlineCountdown
+                                  ? Text(countdown)
+                                  : null,
                               trailing: const ios.CupertinoListTileChevron(),
                               onTap: () => _open(entry),
                             ),
