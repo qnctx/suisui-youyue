@@ -59,7 +59,7 @@ def tap(label=None, predicate=None, scroll=False):
 
 def sound_files():
     out = run("shell", "run-as", PACKAGE, "ls", "files/notification_tones")
-    return set(out.splitlines())
+    return {entry for entry in out.splitlines() if entry.endswith(".wav")}
 
 
 def require_alarm(filename):
@@ -170,6 +170,7 @@ def main():
     locate("剪辑铃声")
     previous = sound_files()
     tap("保存并选用", scroll=True)
+    locate("编辑日子")
     locate("我的录音")
     recorded = latest_added(previous)
     assert 0.2 <= wave_info(recorded) <= 29.001
@@ -193,6 +194,7 @@ def main():
         locate("已选 0:29.0 · 最长 29 秒")
         previous = sound_files()
         tap("保存并选用", scroll=True)
+        locate("编辑日子")
         locate("suisui-cut-source")
         imported = latest_added(previous)
         length = wave_info(imported)
