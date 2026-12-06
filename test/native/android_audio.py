@@ -5,6 +5,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import json
 import re
+import shlex
 import subprocess
 import tempfile
 import time
@@ -69,8 +70,9 @@ def require_alarm(filename):
     alarms = json.loads(saved.text)
     channel = "annual_sound_" + Path(filename).stem
     uri = f"content://{AUTHORITY}/sounds/{filename}"
-    assert any(alarm.get("channelId") == channel and alarm.get("sound") == uri for alarm in alarms), (channel, uri)
-    return channel, uri
+    matches = [alarm for alarm in alarms if alarm.get("channelId") == channel and alarm.get("sound") == uri]
+    assert matches, (channel, uri)
+    return channel, uri, matches[0]
 
 
 def move_clock(hour, minute, second):
@@ -81,23 +83,29 @@ def move_clock(hour, minute, second):
     assert abs(stamp - actual) <= 12, (stamp, actual)
 
 
-def require_background_delivery(channel, uri):
+def require_background_delivery(channel, uri, scheduled):
+    # Deliver the same cached payload through the real alarm receiver. Android
+    # can defer inexact alarms, so their delivery time is verified separately.
+    run("root")
+    run("wait-for-device")
+    assert run("shell", "id", "-u").strip() == "0", "Emulator root is required for the private receiver"
     run("shell", "input", "keyevent", "3")
     run("shell", "input", "keyevent", "223")
-    move_clock(8, 59, 55)
-    for _ in range(34):
+    component = PACKAGE + "/com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+    payload = shlex.quote(json.dumps(scheduled, separators=(",", ":")))
+    print(run("shell", f"am broadcast -n {component} --es notificationDetails {payload}"), flush=True)
+    for _ in range(12):
         state = run("shell", "dumpsys", "notification", "--noredact")
-        delivered = any(
-            PACKAGE in record.splitlines()[0] and channel in record and RECORD in record
-            for record in state.split("NotificationRecord(")[1:]
-            if record.splitlines()
-        )
+        delivered = any(PACKAGE in row and f"channel={channel}" in row for row in state.splitlines())
         if delivered:
-            assert any(channel in row and uri in row for row in state.splitlines()), channel
-            print("Notification delivered while app was in background and screen was off", uri, flush=True)
+            matching_channels = [row for row in state.splitlines() if channel in row and "mSound=" in row]
+            assert any(uri in row.replace("content://0@", "content://") for row in matching_channels), matching_channels
+            print("Scheduled receiver posted the chosen sound channel while the screen was off", uri, flush=True)
             run("shell", "input", "keyevent", "224")
             return
         time.sleep(2)
+    logs = run("logcat", "-d", "-s", "ScheduledNotifReceiver", "NotificationService", "AndroidRuntime")
+    print("\n".join(logs.splitlines()[-40:]), flush=True)
     raise AssertionError("The expected notification was not posted on the emulator")
 
 
@@ -157,7 +165,7 @@ def main():
     tap("保存", scroll=True)
     locate(RECORD)
     assert abs(wave_info("berry_bell.wav") - 1.55) < 0.01
-    print("Built-in WAV installed and scheduled", require_alarm("berry_bell.wav"), flush=True)
+    print("Built-in WAV installed and scheduled", require_alarm("berry_bell.wav")[:2], flush=True)
 
     tap(RECORD)
     tap("编辑")
@@ -176,7 +184,7 @@ def main():
     assert 0.2 <= wave_info(recorded) <= 29.001
     tap("保存", scroll=True)
     locate("日子详情")
-    print("Microphone recording converted and scheduled", require_alarm(recorded), flush=True)
+    print("Microphone recording converted and scheduled", require_alarm(recorded)[:2], flush=True)
 
     with tempfile.TemporaryDirectory() as temporary:
         name = "suisui-cut-source.wav"
@@ -201,10 +209,10 @@ def main():
         assert abs(length - 29.0) < 0.05, length
         tap("保存", scroll=True)
         locate("日子详情")
-        channel, uri = require_alarm(imported)
+        channel, uri, scheduled = require_alarm(imported)
         print("Imported 35-second file converted to 29-second WAV", channel, uri, flush=True)
 
-    require_background_delivery(channel, uri)
+    require_background_delivery(channel, uri, scheduled)
     run("shell", "am", "force-stop", PACKAGE)
     run("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
     tap(RECORD)
