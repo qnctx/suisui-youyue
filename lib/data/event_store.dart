@@ -2,6 +2,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:sembast/sembast_io.dart';
 
+import '../audio/tones.dart';
 import '../domain/event.dart';
 import '../notifications/reminders.dart';
 
@@ -10,6 +11,7 @@ class EventStore implements ReminderHistory {
 
   final Future<Database> Function() open;
   final _events = intMapStoreFactory.store('events');
+  final _tones = stringMapStoreFactory.store('tones');
   final _deadlines = stringMapStoreFactory
       .store('reminders')
       .record('deadlines');
@@ -41,6 +43,23 @@ class EventStore implements ReminderHistory {
   }
 
   Future<void> delete(int id) async => _events.record(id).delete(await _db);
+
+  Future<List<Tone>> tones() async => [
+    for (final row in await _tones.find(await _db))
+      Tone(
+        row.key,
+        row.value['name'] as String,
+        lengthMs: row.value['lengthMs'] as int,
+      ),
+  ];
+
+  Future<void> saveTone(Tone tone) async => _tones.record(tone.id).put(
+    await _db,
+    {'name': tone.name, 'lengthMs': tone.lengthMs!},
+  );
+
+  Future<void> deleteTone(String id) async =>
+      _tones.record(id).delete(await _db);
 
   @override
   Future<Map<String, int>> readDeadlines() async {

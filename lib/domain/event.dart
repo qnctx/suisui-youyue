@@ -28,6 +28,7 @@ class Event {
     required this.kind,
     required this.date,
     required this.reminder,
+    this.toneId,
   }) : name = name.trim() {
     if (this.name.isEmpty) throw ArgumentError('请填写名称');
   }
@@ -37,6 +38,7 @@ class Event {
   final EventKind kind;
   final AnnualDate date;
   final Reminder reminder;
+  final String? toneId;
 
   Map<String, Object?> toMap() => {
     'name': name,
@@ -47,6 +49,7 @@ class Event {
     'day': date.day,
     'leapMonth': date.leapMonth,
     'reminder': reminder.name,
+    if (toneId != null) 'tone': toneId,
   };
 
   factory Event.fromMap(int id, Map<String, Object?> row) => Event(
@@ -61,5 +64,6 @@ class Event {
       leapMonth: row['leapMonth'] as bool,
     ),
     reminder: Reminder.values.byName(row['reminder'] as String),
+    toneId: row['tone'] as String?,
   );
 }

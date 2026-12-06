@@ -19,6 +19,25 @@ DateTime reminderDay(Occurrence occurrence, int daysAhead) {
   return DateTime.utc(date.year, date.month, date.day - daysAhead);
 }
 
+DateTime localReminderTime(Occurrence occurrence, int daysAhead) {
+  final day = reminderDay(occurrence, daysAhead);
+  return DateTime(day.year, day.month, day.day, 9);
+}
+
+DateTime? nextReminderTime(
+  Iterable<Occurrence> occurrences,
+  int daysAhead,
+  DateTime now,
+) {
+  final end = DateTime(now.year + planningYears, now.month, now.day);
+  for (final occurrence in occurrences) {
+    final time = localReminderTime(occurrence, daysAhead);
+    if (!civilDay(time).isBefore(civilDay(end))) break;
+    if (time.isAfter(now)) return time;
+  }
+  return null;
+}
+
 class PlannedReminder {
   PlannedReminder(this.event, this.occurrence, this.fireAt, this._revision);
 

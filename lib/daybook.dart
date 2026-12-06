@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
+import 'audio/tones.dart';
 import 'data/event_store.dart';
 import 'domain/annual_date.dart';
 import 'domain/event.dart';
@@ -10,22 +13,35 @@ typedef Upcoming = ({Event event, Occurrence occurrence});
 enum NotificationState { ready, disabled, unavailable }
 
 class Daybook extends ChangeNotifier {
-  Daybook(this.store, NotificationGateway gateway, {DateTime Function()? clock})
-    : clock = clock ?? DateTime.now {
+  Daybook(
+    this.store,
+    NotificationGateway gateway, {
+    DateTime Function()? clock,
+    ToneAudio? audio,
+  }) : clock = clock ?? DateTime.now,
+       audio = audio ?? ToneAudio() {
     _scheduler = ReminderScheduler(gateway, store, calendar, this.clock);
   }
 
   final EventStore store;
   final AnnualCalendar calendar = AnnualCalendar();
   final DateTime Function() clock;
+  final ToneAudio audio;
   late final ReminderScheduler _scheduler;
   Future<void> _queue = Future.value();
   List<Event> _events = [];
+  List<Tone> _tones = [];
   List<Upcoming> upcoming = [];
   bool loaded = false;
   bool readFailed = false;
   NotificationState notifications = NotificationState.ready;
   bool get hasReminders => _events.any((e) => e.reminder != Reminder.off);
+  List<Tone> get tones => [systemTone, ...builtInTones, ..._tones];
+
+  Tone toneFor(String? id) =>
+      tones.where((tone) => tone.id == id).firstOrNull ?? systemTone;
+
+  bool usesTone(String id) => _events.any((event) => event.toneId == id);
 
   Future<void> _serialize(Future<void> Function() work) {
     final result = _queue.then((_) => work());
@@ -60,6 +76,7 @@ class Daybook extends ChangeNotifier {
   Future<void> refresh() => _serialize(() async {
     try {
       _events = await store.all();
+      _tones = await store.tones();
     } catch (error, stack) {
       debugPrint('读取本机记录失败：$error\n$stack');
       readFailed = true;
@@ -89,5 +106,34 @@ class Daybook extends ChangeNotifier {
     _events = _events.where((e) => e.id != id).toList();
     _updateList();
     await _sync();
+  });
+
+  Future<Tone> addTone(AudioSource source, ClipRange range, String name) async {
+    final random = Random.secure();
+    final key = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final tone = Tone('custom_$key', name.trim(), lengthMs: range.lengthMs);
+    await _serialize(() async {
+      await audio.save(source, range, tone.id);
+      try {
+        await store.saveTone(tone);
+      } catch (_) {
+        await audio.remove(tone.id);
+        rethrow;
+      }
+      _tones = [..._tones, tone];
+      notifyListeners();
+    });
+    return tone;
+  }
+
+  Future<void> deleteTone(String id) => _serialize(() async {
+    if (usesTone(id)) throw StateError('有记录正在使用这首铃声。');
+    await store.deleteTone(id);
+    _tones = _tones.where((tone) => tone.id != id).toList();
+    notifyListeners();
+    await audio.remove(id);
   });
 }

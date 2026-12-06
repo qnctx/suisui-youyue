@@ -5,9 +5,15 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../audio/tones.dart';
+import '../data/event_store.dart';
 import 'reminders.dart';
 
 class DeviceNotifications implements NotificationGateway {
+  DeviceNotifications(this.audio, this.store);
+
+  final ToneAudio audio;
+  final EventStore store;
   final _plugin = FlutterLocalNotificationsPlugin();
   static const _channel = AndroidNotificationChannel(
     'annual_dates',
@@ -88,22 +94,35 @@ class DeviceNotifications implements NotificationGateway {
   Future<void> cancel(int id) => _plugin.cancel(id: id);
 
   @override
-  Future<void> schedule(int id, PlannedReminder reminder) =>
-      _plugin.zonedSchedule(
-        id: id,
-        title: reminder.title,
-        body: reminder.body,
-        payload: reminder.payload,
-        scheduledDate: reminder.fireAt,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channel.id,
-            _channel.name,
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          iOS: const DarwinNotificationDetails(),
+  Future<void> schedule(int id, PlannedReminder reminder) async {
+    final toneId = reminder.event.toneId;
+    final sound = toneId == null ? null : await audio.notificationSound(toneId);
+    final androidSound = Platform.isAndroid && sound != null
+        ? UriAndroidNotificationSound(sound)
+        : null;
+    final toneName = androidSound == null
+        ? null
+        : [
+            ...builtInTones,
+            ...await store.tones(),
+          ].where((tone) => tone.id == toneId).firstOrNull?.name;
+    await _plugin.zonedSchedule(
+      id: id,
+      title: reminder.title,
+      body: reminder.body,
+      payload: reminder.payload,
+      scheduledDate: reminder.fireAt,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          androidSound == null ? _channel.id : 'annual_sound_$toneId',
+          toneName == null ? _channel.name : '重要日子 · $toneName',
+          importance: Importance.high,
+          priority: Priority.high,
+          sound: androidSound,
         ),
-      );
+        iOS: DarwinNotificationDetails(sound: Platform.isIOS ? sound : null),
+      ),
+    );
+  }
 }

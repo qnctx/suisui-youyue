@@ -2,6 +2,7 @@ package io.github.qnctx.suisui_youyue
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver
 import org.json.JSONArray
 
@@ -22,7 +23,12 @@ class ReminderBootReceiver : ScheduledNotificationBootReceiver() {
                 val deadline = if (payload.startsWith("suisui/1/")) {
                     payload.removePrefix("suisui/1/").substringBefore('/').toLongOrNull()
                 } else null
-                if (deadline == null || deadline > now) future.put(entry)
+                if (deadline == null || deadline > now) {
+                    future.put(entry)
+                    entry.optString("sound").takeIf { it.isNotEmpty() }?.let {
+                        grantToneRead(context, Uri.parse(it))
+                    }
+                }
             }
             if (future.length() != entries.length()) {
                 prefs.edit().putString(cacheKey, future.toString()).apply()

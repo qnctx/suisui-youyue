@@ -1,7 +1,7 @@
 name: suisui_youyue
 description: 岁岁有约，按公历或农历逐年提醒重要日子。
 publish_to: none
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.0
@@ -29,3 +29,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/calendar-sticker.png
+    - assets/tones/

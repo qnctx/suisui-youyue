@@ -1,21 +1,21 @@
-import 'package:cupertino_ui/cupertino_ui.dart' as ios;
 import 'package:material_ui/material_ui.dart';
 
 import '../daybook.dart';
 import '../domain/annual_date.dart';
 import '../domain/event.dart';
 import '../notifications/reminders.dart';
-import 'phone.dart';
 
 class OccurrencePreview extends StatelessWidget {
   const OccurrencePreview({
     super.key,
     required this.book,
+    required this.date,
     required this.occurrence,
     required this.reminder,
   });
 
   final Daybook book;
+  final AnnualDate date;
   final Occurrence occurrence;
   final Reminder reminder;
 
@@ -23,29 +23,22 @@ class OccurrencePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = book.clock();
     final lead = reminder.days;
-    String? reminderText;
-    if (lead != null) {
-      final day = reminderDay(occurrence, lead);
-      final local = DateTime(day.year, day.month, day.day, 9);
-      reminderText = local.isAfter(now)
-          ? '当地时间 ${solarLabel(day)} 09:00 提醒'
-          : '本次提醒时间已过，将跳过本次提醒。';
-    }
-    final iosStyle = usesCupertino;
+    final upcomingReminder = lead == null
+        ? null
+        : nextReminderTime(book.calendar.from(date, now), lead, now);
+    final missed =
+        lead != null && !localReminderTime(occurrence, lead).isAfter(now);
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: iosStyle
-            ? ios.CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
-                context,
-              )
-            : Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(14),
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('下次公历'),
+          const Text('公历日期'),
           const SizedBox(height: 4),
           Text(
             '${solarLabel(occurrence.date)} · ${occurrence.countdown(now)}',
@@ -56,10 +49,23 @@ class OccurrencePreview extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(reason.message),
             ),
-          if (reminderText != null)
+          if (missed)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(reminderText),
+              child: Text(
+                '本次提醒时间已过。',
+                style: TextStyle(color: colors.onPrimaryContainer),
+              ),
+            ),
+          if (upcomingReminder != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('下次提醒　${solarLabel(upcomingReminder)} 09:00'),
+            )
+          else if (lead != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('未来五年内暂无待安排的提醒。'),
             ),
           if (lead != null && book.notifications == NotificationState.disabled)
             const Text('系统通知未开启。'),

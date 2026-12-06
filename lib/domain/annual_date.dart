@@ -129,6 +129,35 @@ class Occurrence {
 class AnnualCalendar {
   final _lunarYears = <int, LunarYear>{};
 
+  AnnualDate inCalendar(
+    AnnualDate original,
+    CalendarKind target,
+    DateTime today,
+  ) {
+    if (original.calendar == target) return original;
+    final year = original.year;
+    final solar =
+        (year == null ? from(original, today).first : inYear(original, year))
+            .date;
+    if (target == CalendarKind.solar) {
+      return AnnualDate(
+        calendar: target,
+        month: solar.month,
+        day: solar.day,
+        year: year == null ? null : solar.year,
+      );
+    }
+    final lunar = Solar.fromYmd(solar.year, solar.month, solar.day).getLunar();
+    final signedMonth = lunar.getMonth();
+    return AnnualDate(
+      calendar: target,
+      month: signedMonth.abs(),
+      day: lunar.getDay(),
+      leapMonth: signedMonth < 0,
+      year: year == null ? null : lunar.getYear(),
+    );
+  }
+
   Occurrence inYear(AnnualDate original, int year) {
     if (original.calendar == CalendarKind.solar) {
       final lastDay = DateTime.utc(year, original.month + 1, 0).day;
