@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sembast/sembast_io.dart';
+import 'package:suisui_youyue/audio/tones.dart';
 import 'package:suisui_youyue/data/event_store.dart';
 import 'package:suisui_youyue/domain/annual_date.dart';
 import 'package:suisui_youyue/domain/event.dart';
@@ -36,6 +37,13 @@ void main() {
     expect(read.date.label, '农历 闰二月三十');
     expect(read.date.year, isNull);
     expect(read.reminder, Reminder.oneDay);
+    expect(read.toneId, isNull);
+    const tone = Tone(
+      'custom_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      '外婆的录音',
+      lengthMs: 2400,
+    );
+    await store.saveTone(tone);
     final edited = await store.save(
       Event(
         id: saved.id,
@@ -43,10 +51,22 @@ void main() {
         kind: read.kind,
         date: date,
         reminder: Reminder.off,
+        toneId: tone.id,
       ),
     );
     expect(edited.id, saved.id);
     expect((await store.all()).single.reminder, Reminder.off);
+    await db.close();
+    db = await databaseFactoryIo.openDatabase(file);
+    store = EventStore(() async => db);
+    expect((await store.all()).single.toneId, tone.id);
+    final audio = (await store.tones()).single;
+    expect(
+      (audio.id, audio.name, audio.lengthMs),
+      (tone.id, tone.name, tone.lengthMs),
+    );
+    await store.deleteTone(tone.id);
+    expect(await store.tones(), isEmpty);
     await store.delete(saved.id!);
     await db.close();
     db = await databaseFactoryIo.openDatabase(file);

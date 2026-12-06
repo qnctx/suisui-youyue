@@ -16,12 +16,14 @@ void main() {
     int? id = 1,
     String name = '妈妈',
     Reminder reminder = Reminder.sameDay,
+    String? toneId,
   }) => Event(
     id: id,
     name: name,
     kind: EventKind.birthday,
     date: AnnualDate(calendar: CalendarKind.solar, month: month, day: day),
     reminder: reminder,
+    toneId: toneId,
   );
   List<PlannedReminder> plan(Event e, tz.TZDateTime now) => planReminders(
     events: [e],
@@ -136,6 +138,23 @@ void main() {
       tz.TZDateTime(tz.UTC, 2025, 6, 29, 9),
     );
     expect(api.details.values.first.title, '妈妈生日');
+    final previous = api.requests.values.toSet();
+    final times = api.details.values.map((item) => item.fireAt).toList();
+    await book.save(
+      event(
+        7,
+        2,
+        id: id,
+        name: '妈妈生日',
+        reminder: Reminder.threeDays,
+        toneId: 'berry_bell',
+      ),
+    );
+    expect(api.requests.values.toSet().intersection(previous), isEmpty);
+    expect(api.details.values.map((item) => item.fireAt), times);
+    expect(api.details.values.map((item) => item.event.toneId).toSet(), {
+      'berry_bell',
+    });
     await book.save(event(7, 2, id: id, reminder: Reminder.off));
     expect(api.requests, isEmpty);
     await book.save(event(7, 2, id: id));

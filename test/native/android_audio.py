@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from pathlib import Path
+from datetime import datetime, timezone
 import json
 import re
 import subprocess
@@ -61,12 +62,43 @@ def sound_files():
     return set(out.splitlines())
 
 
-def require_channel(filename):
-    state = run("shell", "dumpsys", "notification", "--noredact")
+def require_alarm(filename):
+    state = run("exec-out", "run-as", PACKAGE, "cat", "shared_prefs/scheduled_notifications.xml")
+    saved = ElementTree.fromstring(state).find("./string[@name='scheduled_notifications']")
+    assert saved is not None and saved.text, state
+    alarms = json.loads(saved.text)
     channel = "annual_sound_" + Path(filename).stem
     uri = f"content://{AUTHORITY}/sounds/{filename}"
-    assert any(channel in row and uri in row for row in state.splitlines()), (channel, uri)
+    assert any(alarm.get("channelId") == channel and alarm.get("sound") == uri for alarm in alarms), (channel, uri)
     return channel, uri
+
+
+def move_clock(hour, minute, second):
+    now = datetime(2027, 1, 15, hour, minute, second, tzinfo=timezone.utc)
+    stamp = int(now.timestamp())
+    run("shell", "cmd", "alarm", "set-time", str(stamp * 1000))
+    actual = int(run("shell", "date", "+%s").strip())
+    assert abs(stamp - actual) <= 12, (stamp, actual)
+
+
+def require_background_delivery(channel, uri):
+    run("shell", "input", "keyevent", "3")
+    run("shell", "input", "keyevent", "223")
+    move_clock(8, 59, 55)
+    for _ in range(34):
+        state = run("shell", "dumpsys", "notification", "--noredact")
+        delivered = any(
+            PACKAGE in record.splitlines()[0] and channel in record and RECORD in record
+            for record in state.split("NotificationRecord(")[1:]
+            if record.splitlines()
+        )
+        if delivered:
+            assert any(channel in row and uri in row for row in state.splitlines()), channel
+            print("Notification delivered while app was in background and screen was off", uri, flush=True)
+            run("shell", "input", "keyevent", "224")
+            return
+        time.sleep(2)
+    raise AssertionError("The expected notification was not posted on the emulator")
 
 
 def wave_info(filename):
@@ -105,6 +137,10 @@ def document_from_downloads(name):
 
 def main():
     run("emu", "avd", "name")
+    run("shell", "settings", "put", "global", "auto_time", "0")
+    run("shell", "settings", "put", "global", "auto_time_zone", "0")
+    run("shell", "cmd", "alarm", "set-timezone", "Etc/UTC")
+    move_clock(8, 45, 0)
     run("install", "-r", "build/app/outputs/flutter-apk/app-debug.apk")
     for permission in ("POST_NOTIFICATIONS", "RECORD_AUDIO"):
         run("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
@@ -121,7 +157,7 @@ def main():
     tap("保存", scroll=True)
     locate(RECORD)
     assert abs(wave_info("berry_bell.wav") - 1.55) < 0.01
-    print("Built-in WAV installed and channel created", require_channel("berry_bell.wav"), flush=True)
+    print("Built-in WAV installed and scheduled", require_alarm("berry_bell.wav"), flush=True)
 
     tap(RECORD)
     tap("编辑")
@@ -138,7 +174,7 @@ def main():
     assert 0.2 <= wave_info(recorded) <= 29.001
     tap("保存", scroll=True)
     locate("日子详情")
-    print("Microphone recording converted and assigned", require_channel(recorded), flush=True)
+    print("Microphone recording converted and scheduled", require_alarm(recorded), flush=True)
 
     with tempfile.TemporaryDirectory() as temporary:
         name = "suisui-cut-source.wav"
@@ -162,15 +198,16 @@ def main():
         assert abs(length - 29.0) < 0.05, length
         tap("保存", scroll=True)
         locate("日子详情")
-        channel, uri = require_channel(imported)
+        channel, uri = require_alarm(imported)
         print("Imported 35-second file converted to 29-second WAV", channel, uri, flush=True)
 
+    require_background_delivery(channel, uri)
     run("shell", "am", "force-stop", PACKAGE)
     run("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
     tap(RECORD)
     locate("suisui-cut-source")
     assert imported in sound_files()
-    require_channel(imported)
+    require_alarm(imported)
     print(json.dumps({"builtin": True, "recorded": True, "importedSeconds": length,
                       "survivedProcessRestart": True}), flush=True)
 
