@@ -1,4 +1,5 @@
 import 'package:sembast/sembast_memory.dart';
+import 'package:suisui_youyue/audio/tones.dart';
 import 'package:suisui_youyue/data/event_store.dart';
 import 'package:suisui_youyue/daybook.dart';
 import 'package:suisui_youyue/notifications/reminders.dart';
@@ -57,11 +58,16 @@ class TestNotifications implements NotificationGateway {
   }
 }
 
-Daybook testBook(TestNotifications gateway, DateTime Function() now) {
+Daybook testBook(
+  TestNotifications gateway,
+  DateTime Function() now, {
+  ToneAudio? audio,
+}) {
   final factory = newDatabaseFactoryMemory();
   return Daybook(
     EventStore(() => factory.openDatabase('events')),
     gateway,
     clock: now,
+    audio: audio,
   );
 }
