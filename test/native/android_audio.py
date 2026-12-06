@@ -164,8 +164,9 @@ def main():
     tap("铃声")
     tap("录一段声音")
     tap("开始录音")
-    time.sleep(2)
-    tap("结束录音")
+    # The animated timer prevents UI Automator from declaring the app idle.
+    # Exercise automatic stop at the native duration limit.
+    time.sleep(30)
     locate("剪辑铃声")
     previous = sound_files()
     tap("保存并选用", scroll=True)
