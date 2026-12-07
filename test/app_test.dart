@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:suisui_youyue/audio/tones.dart';
@@ -248,9 +249,18 @@ void main() {
       await tapText(tester, '日期');
       await tapText(tester, '确定日期');
       await tapText(tester, '铃声');
+      expect(
+        find.text('手机系统铃声'),
+        defaultTargetPlatform == TargetPlatform.android
+            ? findsOneWidget
+            : findsNothing,
+      );
+      expect(builtInTones, hasLength(12));
       await tester.tap(find.byTooltip('试听 草莓叮咚'));
       await tester.pumpAndSettle();
-      expect(audio.previewed, ['berry_bell']);
+      await tester.tap(find.byTooltip('试听 小糖豆'));
+      await tester.pumpAndSettle();
+      expect(audio.previewed, ['berry_bell', 'preset_sugar_drop']);
       await tapText(tester, '从文件导入');
       expect(find.text('剪辑铃声'), findsOneWidget);
       expect(find.text('已选 0:29.0 · 最长 29 秒'), findsOneWidget);
@@ -285,6 +295,51 @@ void main() {
     }),
   );
 
+  testWidgets('安卓系统铃声取消后可重选，同一段声音只保存一次', (tester) async {
+    final audio = TestToneAudio();
+    final gateway = TestNotifications();
+    final book = testBook(
+      gateway,
+      () => DateTime(2026, 12, 6, 8),
+      audio: audio,
+    );
+    await tester.pumpWidget(SuisuiApp(book: book));
+    await tester.pumpAndSettle();
+    await openEditor(tester);
+    await tester.enterText(find.byType(TextFormField), '妈妈');
+    await tapText(tester, '日期');
+    await tapText(tester, '确定日期');
+    await tapText(tester, '铃声');
+    await tapText(tester, '手机系统铃声');
+    expect(find.text('选择铃声'), findsOneWidget);
+    expect(book.savedTones, isEmpty);
+
+    audio.systemTone = const AudioSource(
+      'notification.ogg',
+      '手机叮铃',
+      1400,
+      systemKey: '008136ca50447a849798a7072efbad83',
+    );
+    await tapText(tester, '手机系统铃声');
+    expect(find.text('手机叮铃'), findsOneWidget);
+    expect(find.text('剪辑铃声'), findsNothing);
+    await tapText(tester, '铃声');
+    await tapText(tester, '手机系统铃声');
+    expect(audio.saved, hasLength(1));
+    expect(audio.saved.single.$2.lengthMs, 1400);
+    expect(audio.discarded, ['notification.ogg', 'notification.ogg']);
+
+    await tapText(tester, '保存');
+    final toneId = book.savedTones.single.id;
+    expect(
+      gateway.details.values.map((reminder) => reminder.event.toneId).toSet(),
+      {toneId},
+    );
+    await tapText(tester, '妈妈');
+    expect(find.text('手机叮铃'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('录音结束后可以剪辑并将录音保存到铃声库', (tester) async {
     final audio = TestToneAudio();
     final book = testBook(
@@ -318,11 +373,15 @@ class TestToneAudio extends ToneAudio {
   final saved = <(AudioSource, ClipRange, String)>[];
   final discarded = <String>[];
   ClipRange? previewRange;
+  AudioSource? systemTone;
   bool recorded = false;
 
   @override
   Future<AudioSource?> pick() async =>
       const AudioSource('music.mp3', '原唱', 60000);
+
+  @override
+  Future<AudioSource?> pickSystemTone() async => systemTone;
 
   @override
   Future<void> startRecording() async {

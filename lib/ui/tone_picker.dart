@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../audio/tones.dart';
 import '../daybook.dart';
 import 'phone.dart';
+
+enum _ToneSource { file, recording, system }
 
 class TonePickerPage extends StatefulWidget {
   const TonePickerPage({super.key, required this.book, this.selected});
@@ -26,7 +29,7 @@ class _TonePickerPageState extends State<TonePickerPage> {
 
   ToneAudio get _audio => widget.book.audio;
 
-  Future<void> _pick({required bool record}) async {
+  Future<void> _pick(_ToneSource kind) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -35,19 +38,27 @@ class _TonePickerPageState extends State<TonePickerPage> {
     try {
       await _stop();
       if (!mounted) return;
-      source = record
-          ? await Navigator.of(context).push<AudioSource>(
-              phoneRoute((_) => _Recorder(audio: _audio), editor: true),
-            )
-          : await _audio.pick();
+      source = await switch (kind) {
+        _ToneSource.file => _audio.pick(),
+        _ToneSource.recording => Navigator.of(context).push<AudioSource>(
+          phoneRoute((_) => _Recorder(audio: _audio), editor: true),
+        ),
+        _ToneSource.system => _audio.pickSystemTone(),
+      };
       if (source == null || !mounted) return;
       final draft = source;
-      final tone = await Navigator.of(context).push<Tone>(
-        phoneRoute(
-          (_) => _ClipEditor(book: widget.book, source: draft),
-          editor: true,
-        ),
-      );
+      final tone = kind == _ToneSource.system
+          ? await widget.book.addTone(
+              draft,
+              ClipRange.initial(draft),
+              draft.name,
+            )
+          : await Navigator.of(context).push<Tone>(
+              phoneRoute(
+                (_) => _ClipEditor(book: widget.book, source: draft),
+                editor: true,
+              ),
+            );
       if (tone != null && mounted) Navigator.pop(context, tone);
     } catch (error) {
       if (mounted) setState(() => _error = _soundError(error));
@@ -135,82 +146,131 @@ class _TonePickerPageState extends State<TonePickerPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: ListenableBuilder(
-              listenable: widget.book,
-              builder: (context, _) => ListView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                children: [
-                  for (final tone in widget.book.tones)
-                    Card(
-                      elevation: 0,
-                      color: (widget.selected ?? systemTone.id) == tone.id
-                          ? colors.primaryContainer
-                          : colors.surfaceContainerLowest,
-                      child: ListTile(
-                        leading: Icon(
-                          (widget.selected ?? systemTone.id) == tone.id
-                              ? Icons.check_circle_rounded
-                              : Icons.music_note_rounded,
-                          color: colors.primary,
-                        ),
-                        title: Text(tone.name),
-                        subtitle: tone.lengthMs == null
-                            ? null
-                            : Text(_shortDuration(tone.lengthMs!)),
-                        trailing: tone.lengthMs == null
-                            ? null
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: _playing == tone.id
-                                        ? '停止试听'
-                                        : '试听 ${tone.name}',
-                                    icon: Icon(
-                                      _playing == tone.id
-                                          ? Icons.stop_circle_outlined
-                                          : Icons.play_circle_outline_rounded,
-                                    ),
-                                    onPressed: _busy ? null : () => _play(tone),
+            child: Column(
+              children: [
+                if (_busy) const LinearProgressIndicator(),
+                if (_error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _SoundNotice(error),
+                  ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.book,
+                    builder: (context, _) {
+                      final saved = widget.book.savedTones;
+                      return ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                        children: [
+                          _toneTile(systemTone),
+                          Card(
+                            elevation: 0,
+                            color: colors.surfaceContainerLowest,
+                            child: Column(
+                              children: [
+                                if (defaultTargetPlatform ==
+                                    TargetPlatform.android)
+                                  _SourceButton(
+                                    label: '手机系统铃声',
+                                    icon: Icons.notifications_none_rounded,
+                                    onTap: _busy
+                                        ? null
+                                        : () => _pick(_ToneSource.system),
                                   ),
-                                  if (tone.id.startsWith('custom_'))
-                                    IconButton(
-                                      tooltip: '删除铃声',
-                                      icon: const Icon(
-                                        Icons.remove_circle_outline,
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _remove(tone),
-                                    ),
-                                ],
-                              ),
-                        onTap: _busy
-                            ? null
-                            : () => Navigator.pop(context, tone),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  _SourceButton(
-                    label: '从文件导入',
-                    icon: Icons.folder_open_rounded,
-                    onTap: _busy ? null : () => _pick(record: false),
+                                _SourceButton(
+                                  label: '从文件导入',
+                                  icon: Icons.folder_open_rounded,
+                                  onTap: _busy
+                                      ? null
+                                      : () => _pick(_ToneSource.file),
+                                ),
+                                _SourceButton(
+                                  label: '录一段声音',
+                                  icon: Icons.mic_none_rounded,
+                                  onTap: _busy
+                                      ? null
+                                      : () => _pick(_ToneSource.recording),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (saved.isNotEmpty) ...[
+                            const _ToneSection('我的铃声'),
+                            for (final tone in saved)
+                              _toneTile(tone, removable: true),
+                          ],
+                          _ToneSection('应用内置 · ${builtInTones.length} 款'),
+                          for (final tone in builtInTones) _toneTile(tone),
+                        ],
+                      );
+                    },
                   ),
-                  _SourceButton(
-                    label: '录一段声音',
-                    icon: Icons.mic_none_rounded,
-                    onTap: _busy ? null : () => _pick(record: true),
-                  ),
-                  if (_busy) const LinearProgressIndicator(),
-                  if (_error != null) _SoundNotice(_error!),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _toneTile(Tone tone, {bool removable = false}) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = (widget.selected ?? systemTone.id) == tone.id;
+    final playing = _playing == tone.id;
+    final length = tone.lengthMs;
+    return Card(
+      elevation: 0,
+      color: selected ? colors.primaryContainer : colors.surfaceContainerLowest,
+      child: ListTile(
+        selected: selected,
+        leading: Icon(
+          selected ? Icons.check_circle_rounded : Icons.music_note_rounded,
+          color: colors.primary,
+        ),
+        title: Text(tone.name),
+        subtitle: length == null ? null : Text(_shortDuration(length)),
+        trailing: length == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: playing ? '停止试听' : '试听 ${tone.name}',
+                    icon: Icon(
+                      playing
+                          ? Icons.stop_circle_outlined
+                          : Icons.play_circle_outline_rounded,
+                    ),
+                    onPressed: _busy ? null : () => _play(tone),
+                  ),
+                  if (removable)
+                    IconButton(
+                      tooltip: '删除铃声',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: _busy ? null : () => _remove(tone),
+                    ),
+                ],
+              ),
+        onTap: _busy ? null : () => Navigator.pop(context, tone),
+      ),
+    );
+  }
+}
+
+class _ToneSection extends StatelessWidget {
+  const _ToneSection(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+    ),
+  );
 }
 
 class _SourceButton extends StatelessWidget {

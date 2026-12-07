@@ -3,22 +3,27 @@ package io.github.qnctx.suisui_youyue
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -59,7 +64,8 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
     private fun call(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "pick" -> pick(result)
+                "pick" -> pick(PICK_AUDIO, result)
+                "pickSystemTone" -> pick(PICK_SYSTEM_TONE, result)
                 "record" -> requestRecording(result)
                 "finishRecording" -> finishRecording(result)
                 "cancelRecording" -> { clearRecording(); result.success(null) }
@@ -100,8 +106,7 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
                     null
                 }
                 "installBuiltin" -> work(result) {
-                    val file = tone(call)
-                    require(file.name in listOf("berry_bell.wav", "moon_glow.wav"))
+                    val file = tone(call, builtinOnly = true)
                     if (!file.isFile) {
                         val data = call.argument<ByteArray>("data")!!
                         saveAtomically(file) { it.writeBytes(data) }
@@ -136,42 +141,64 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
         }
     }
 
-    private fun pick(result: MethodChannel.Result) {
+    private fun pick(request: Int, result: MethodChannel.Result) {
         check(picker == null)
         stopPlayback()
         picker = result
+        val intent = if (request == PICK_SYSTEM_TONE) {
+            Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "手机系统铃声")
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("audio/*")
+        }
         try {
-            activity.startActivityForResult(
-                Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("audio/*"),
-                PICK_AUDIO,
-            )
+            activity.startActivityForResult(intent, request)
         } catch (exception: Exception) {
             picker = null
-            throw exception
+            if (request == PICK_SYSTEM_TONE && exception is ActivityNotFoundException) {
+                result.error("system_picker", "这台手机没有提供系统铃声选择器。可以从文件导入。", null)
+            } else {
+                throw exception
+            }
         }
     }
 
+    @Suppress("DEPRECATION")
     fun onActivityResult(request: Int, code: Int, data: Intent?) {
-        if (request != PICK_AUDIO) return
+        if (request != PICK_AUDIO && request != PICK_SYSTEM_TONE) return
         val reply = picker ?: return
         picker = null
-        val uri = data?.data
+        val system = request == PICK_SYSTEM_TONE
+        val uri = if (system) data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            else data?.data
         if (code != Activity.RESULT_OK || uri == null) {
             reply.success(null)
             return
         }
-        work(reply) { importUri(uri) }
+        work(reply) { importUri(uri, system) }
     }
 
-    private fun importUri(uri: Uri): Map<String, Any> {
+    private fun importUri(uri: Uri, system: Boolean): Map<String, Any> {
+        if (system) require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+        val title = if (system && uri.authority == MediaStore.AUTHORITY) {
+            activity.contentResolver.query(
+                uri, arrayOf(MediaStore.Audio.Media.TITLE), null, null, null
+            )?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } else null
         val display = activity.contentResolver.query(
             uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
         )?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "导入的音频"
+        val name = title?.takeIf { it.isNotBlank() }
+            ?: display.substringBeforeLast('.').ifBlank { "导入的音频" }
         val extension = display.substringAfterLast('.', "")
             .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "audio"
         val file = newFile("source", extension)
+        val digest = if (system) MessageDigest.getInstance("SHA-256") else null
         try {
             activity.contentResolver.openInputStream(uri)!!.use { input ->
                 file.outputStream().use { output ->
@@ -183,10 +210,16 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
                         copied += count
                         require(copied <= 128 * 1024 * 1024) { "The sound file is larger than 128 MB" }
                         output.write(chunk, 0, count)
+                        digest?.update(chunk, 0, count)
                     }
                 }
             }
-            return metadata(file, display.substringBeforeLast('.').ifBlank { "导入的音频" })
+            val source = metadata(file, name)
+            if (digest == null) return source
+            val key = digest.digest().take(16).joinToString("") {
+                (it.toInt() and 0xff).toString(16).padStart(2, '0')
+            }
+            return source + ("systemKey" to key)
         } catch (exception: Exception) {
             file.delete()
             throw exception
@@ -323,9 +356,10 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
         return File(temporary, token)
     }
 
-    private fun tone(call: MethodCall): File {
+    private fun tone(call: MethodCall, builtinOnly: Boolean = false): File {
         val id = call.argument<String>("id")!!
-        require(id in listOf("berry_bell", "moon_glow") || id.matches(Regex("custom_[a-f0-9]{32}")))
+        val builtin = id == "berry_bell" || id == "moon_glow" || PRESET_ID.matches(id)
+        require(builtin || (!builtinOnly && CUSTOM_ID.matches(id)))
         return File(library, "$id.wav")
     }
 
@@ -368,5 +402,8 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
     companion object {
         private const val PICK_AUDIO = 1417
         private const val RECORD_PERMISSION = 1418
+        private const val PICK_SYSTEM_TONE = 1419
+        private val PRESET_ID = Regex("preset_[a-z][a-z0-9_]{0,39}")
+        private val CUSTOM_ID = Regex("custom_[a-f0-9]{32}")
     }
 }

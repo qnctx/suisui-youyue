@@ -143,6 +143,20 @@ def document_from_downloads(name):
     tap(name)
 
 
+def choose_system_tone():
+    tap("手机系统铃声")
+
+    def choice(node):
+        return node["package"] != PACKAGE and node["checkable"] == "true" and bool(node["text"])
+
+    first = locate(predicate=choice)
+    choices = [node["text"] for node in window() if choice(node)]
+    assert len(set(choices)) >= 3, choices
+    tap(predicate=lambda node: choice(node) and node["text"] == first["text"])
+    tap(predicate=lambda node: node["resource-id"] == "android:id/button1")
+    print("Android system picker showed multiple sounds:", choices, flush=True)
+
+
 def main():
     run("emu", "avd", "name")
     run("shell", "settings", "put", "global", "auto_time", "0")
@@ -168,6 +182,25 @@ def main():
     print("Built-in WAV installed and scheduled", require_alarm("berry_bell.wav")[:2], flush=True)
 
     tap(RECORD)
+    tap("编辑")
+    tap("铃声")
+    tap("小兔敲门", scroll=True)
+    tap("保存", scroll=True)
+    locate("日子详情")
+    assert abs(wave_info("preset_rabbit_knock.wav") - 1.21) < 0.01
+    print("New preset WAV installed and scheduled", require_alarm("preset_rabbit_knock.wav")[:2], flush=True)
+
+    tap("编辑")
+    tap("铃声")
+    previous = sound_files()
+    choose_system_tone()
+    locate("编辑日子")
+    system_tone = latest_added(previous)
+    assert 0.2 <= wave_info(system_tone) <= 29.001
+    tap("保存", scroll=True)
+    locate("日子详情")
+    print("Android system picker sound converted and scheduled", require_alarm(system_tone)[:2], flush=True)
+
     tap("编辑")
     tap("铃声")
     tap("录一段声音")
@@ -219,8 +252,8 @@ def main():
     locate("suisui-cut-source")
     assert imported in sound_files()
     require_alarm(imported)
-    print(json.dumps({"builtin": True, "recorded": True, "importedSeconds": length,
-                      "survivedProcessRestart": True}), flush=True)
+    print(json.dumps({"builtin": True, "newPreset": True, "deviceTone": True, "recorded": True,
+                      "importedSeconds": length, "survivedProcessRestart": True}), flush=True)
 
 
 if __name__ == "__main__":

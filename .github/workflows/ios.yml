@@ -5,6 +5,7 @@ on:
     branches: [codex/android-ios-versions]
     paths:
       - '.github/workflows/ios.yml'
+      - 'assets/tones/**'
       - 'ios/**'
       - 'lib/**'
       - 'pubspec.*'

@@ -36,10 +36,11 @@ class Daybook extends ChangeNotifier {
   bool readFailed = false;
   NotificationState notifications = NotificationState.ready;
   bool get hasReminders => _events.any((e) => e.reminder != Reminder.off);
-  List<Tone> get tones => [systemTone, ...builtInTones, ..._tones];
+  List<Tone> get savedTones => List.unmodifiable(_tones);
 
   Tone toneFor(String? id) =>
-      tones.where((tone) => tone.id == id).firstOrNull ?? systemTone;
+      [...builtInTones, ..._tones].where((tone) => tone.id == id).firstOrNull ??
+      systemTone;
 
   bool usesTone(String id) => _events.any((event) => event.toneId == id);
 
@@ -109,13 +110,14 @@ class Daybook extends ChangeNotifier {
   });
 
   Future<Tone> addTone(AudioSource source, ClipRange range, String name) async {
-    final random = Random.secure();
-    final key = List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-    final tone = Tone('custom_$key', name.trim(), lengthMs: range.lengthMs);
+    final key = source.systemKey ?? _newToneKey();
+    var tone = Tone('custom_$key', name.trim(), lengthMs: range.lengthMs);
     await _serialize(() async {
+      final existing = _tones.where((entry) => entry.id == tone.id).firstOrNull;
+      if (existing != null) {
+        tone = existing;
+        return;
+      }
       await audio.save(source, range, tone.id);
       try {
         await store.saveTone(tone);
@@ -136,4 +138,12 @@ class Daybook extends ChangeNotifier {
     notifyListeners();
     await audio.remove(id);
   });
+}
+
+String _newToneKey() {
+  final random = Random.secure();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
 }

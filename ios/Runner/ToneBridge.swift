@@ -72,9 +72,8 @@ final class ToneBridge: NSObject, UIDocumentPickerDelegate, AVAudioPlayerDelegat
         result(nil)
       case "installBuiltin":
         work(result) {
-          let file = try self.tone(args)
-          guard ["berry_bell.wav", "moon_glow.wav"].contains(file.lastPathComponent),
-                let data = args["data"] as? FlutterStandardTypedData
+          let file = try self.tone(args, builtinOnly: true)
+          guard let data = args["data"] as? FlutterStandardTypedData
           else { throw ToneError.invalidChoice }
           try self.ensureDirectory(self.library)
           if !self.files.fileExists(atPath: file.path) {
@@ -314,9 +313,10 @@ final class ToneBridge: NSObject, UIDocumentPickerDelegate, AVAudioPlayerDelegat
     return temporary.appendingPathComponent(token)
   }
 
-  private func tone(_ args: [String: Any]) throws -> URL {
-    guard let id = args["id"] as? String,
-          ["berry_bell", "moon_glow"].contains(id) || matches(id, "custom_[a-f0-9]{32}")
+  private func tone(_ args: [String: Any], builtinOnly: Bool = false) throws -> URL {
+    guard let id = args["id"] as? String else { throw ToneError.invalidChoice }
+    let builtin = id == "berry_bell" || id == "moon_glow" || matches(id, "preset_[a-z][a-z0-9_]{0,39}")
+    guard builtin || (!builtinOnly && matches(id, "custom_[a-f0-9]{32}"))
     else { throw ToneError.invalidChoice }
     return library.appendingPathComponent(id).appendingPathExtension("wav")
   }

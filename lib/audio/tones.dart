@@ -7,6 +7,16 @@ const minToneMs = 200;
 const systemTone = Tone('system', '系统默认');
 const builtInTones = [
   Tone('berry_bell', '草莓叮咚', lengthMs: 1550),
+  Tone('preset_sugar_drop', '小糖豆', lengthMs: 1060),
+  Tone('preset_peach_pop', '蜜桃啵啵', lengthMs: 1270),
+  Tone('preset_rabbit_knock', '小兔敲门', lengthMs: 1210),
+  Tone('preset_star_wink', '星星眨眼', lengthMs: 1640),
+  Tone('preset_kitten_steps', '猫咪小步', lengthMs: 1520),
+  Tone('preset_cloud_chime', '云朵风铃', lengthMs: 1940),
+  Tone('preset_raindrop', '雨滴跳跳', lengthMs: 1420),
+  Tone('preset_honey_message', '蜂蜜来信', lengthMs: 1770),
+  Tone('preset_cake_song', '奶油蛋糕', lengthMs: 2170),
+  Tone('preset_little_party', '小小派对', lengthMs: 2050),
   Tone('moon_glow', '月亮晚安', lengthMs: 2180),
 ];
 
@@ -19,17 +29,19 @@ class Tone {
 }
 
 class AudioSource {
-  const AudioSource(this.token, this.name, this.lengthMs);
+  const AudioSource(this.token, this.name, this.lengthMs, {this.systemKey});
 
   factory AudioSource.fromMap(Map<Object?, Object?> map) => AudioSource(
     map['token'] as String,
     map['name'] as String,
     map['lengthMs'] as int,
+    systemKey: map['systemKey'] as String?,
   );
 
   final String token;
   final String name;
   final int lengthMs;
+  final String? systemKey;
 }
 
 class ClipRange {
@@ -64,8 +76,12 @@ class ToneAudio {
   final _channel = const MethodChannel('suisui/tones');
   final _installed = <String>{};
 
-  Future<AudioSource?> pick() async {
-    final source = await _channel.invokeMapMethod<Object?, Object?>('pick');
+  Future<AudioSource?> pick() => _pick('pick');
+
+  Future<AudioSource?> pickSystemTone() => _pick('pickSystemTone');
+
+  Future<AudioSource?> _pick(String method) async {
+    final source = await _channel.invokeMapMethod<Object?, Object?>(method);
     return source == null ? null : AudioSource.fromMap(source);
   }
 
