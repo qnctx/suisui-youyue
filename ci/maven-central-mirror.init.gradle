@@ -1,0 +1,25 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// CI uses Google's HTTPS mirror for Maven Central, including plugin buildscripts.
+// Keep Google's Android repository and Gradle Plugin Portal available.
+def mirrorCentral = { repositories ->
+    repositories.withType(MavenArtifactRepository).all { repository ->
+        if (repository.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+            repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
+        }
+    }
+    repositories.maven {
+        name = 'MavenCentralGoogleMirror'
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    }
+}
+
+gradle.beforeSettings { settings ->
+    mirrorCentral(settings.pluginManagement.repositories)
+    mirrorCentral(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.beforeProject { project ->
+    mirrorCentral(project.buildscript.repositories)
+    mirrorCentral(project.repositories)
+}
