@@ -71,7 +71,9 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
                 "cancelRecording" -> { clearRecording(); result.success(null) }
                 "discard" -> work(result) { source(call).delete(); null }
                 "playTone" -> {
-                    val file = tone(call)
+                    val file = if (call.argument<Boolean>("reminder") == true) {
+                        checkNotNull(reminderTone(call)) { "Default sound is silent" }
+                    } else tone(call)
                     stopPlayback()
                     play(file, false, result)
                 }
@@ -113,22 +115,38 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
                     }
                     null
                 }
+                "toneData" -> work(result) { toneData(call) }
+                "installReminder" -> work(result) {
+                    val file = reminderTone(call)
+                    if (file != null) {
+                        val data = checkNotNull(call.argument<ByteArray>("data"))
+                        saveAtomically(file) { it.writeBytes(data) }
+                    }
+                    null
+                }
                 "removeTone" -> work(result) {
                     val file = tone(call)
                     if (Build.VERSION.SDK_INT >= 26) {
                         activity.getSystemService(NotificationManager::class.java)
                             .deleteNotificationChannel("annual_sound_${file.nameWithoutExtension}")
+                        activity.getSystemService(NotificationManager::class.java)
+                            .deleteNotificationChannel("annual_long29_v1_${file.nameWithoutExtension}")
                     }
                     if (file.isFile) {
                         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.tones", file)
                         activity.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         check(file.delete())
                     }
+                    reminderTone(call)?.takeIf { it.isFile }?.let {
+                        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.tones", it)
+                        activity.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        check(it.delete())
+                    }
                     null
                 }
                 "notificationSound" -> work(result) {
-                    val file = tone(call)
-                    if (!file.isFile) null else {
+                    val file = reminderTone(call)
+                    if (file == null || !file.isFile) null else {
                         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.tones", file)
                         grantToneRead(activity, uri)
                         uri.toString()
@@ -348,6 +366,55 @@ internal class ToneBridge(private val activity: Activity, messenger: BinaryMesse
         val start = (call.argument<Number>("startMs") ?: error("Missing start")).toLong()
         val end = (call.argument<Number>("endMs") ?: error("Missing end")).toLong()
         ToneClip.render(source(call), file, start, end)
+    }
+
+    private fun reminderTone(call: MethodCall): File? {
+        val id = checkNotNull(call.argument<String>("id"))
+        val key = if (id == "system") {
+            val uri = RingtoneManager.getActualDefaultRingtoneUri(activity, RingtoneManager.TYPE_NOTIFICATION)
+                ?: return null
+            val digest = MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray())
+                .take(8).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+            "system_$digest"
+        } else {
+            tone(call)
+            id
+        }
+        return File(library, "long29_v1_$key.wav")
+    }
+
+    private fun toneData(call: MethodCall): ByteArray? {
+        if (call.argument<String>("id") != "system") return tone(call).readBytes()
+        val uri = RingtoneManager.getActualDefaultRingtoneUri(activity, RingtoneManager.TYPE_NOTIFICATION)
+            ?: return null
+        val original = newFile("source", "audio")
+        val decoded = newFile("preview", "wav")
+        try {
+            val input = if (Build.VERSION.SDK_INT >= 29) {
+                RingtoneManager.openDefaultRingtoneUri(
+                    activity, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                )?.createInputStream()
+            } else activity.contentResolver.openInputStream(uri)
+            checkNotNull(input) { "Default sound could not be read" }.use { source ->
+                original.outputStream().use { output ->
+                    val buffer = ByteArray(65536)
+                    var size = 0
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        size += count
+                        require(size <= 128 * 1024 * 1024)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            val duration = (metadata(original, "系统默认")["lengthMs"] as Number).toLong()
+            ToneClip.render(original, decoded, 0, minOf(duration, MAX_TONE_MS))
+            return decoded.readBytes()
+        } finally {
+            original.delete()
+            decoded.delete()
+        }
     }
 
     private fun source(call: MethodCall): File {

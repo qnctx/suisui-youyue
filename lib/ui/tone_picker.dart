@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../audio/tones.dart';
+import '../audio/reminder_wave.dart';
 import '../daybook.dart';
 import 'phone.dart';
 
@@ -83,7 +84,7 @@ class _TonePickerPageState extends State<TonePickerPage> {
         return;
       }
       setState(() => _playing = tone.id);
-      _preview = Timer(Duration(milliseconds: tone.lengthMs!), () {
+      _preview = Timer(const Duration(milliseconds: reminderSoundMs), () {
         if (mounted) setState(() => _playing = null);
       });
     } catch (error) {
@@ -218,7 +219,8 @@ class _TonePickerPageState extends State<TonePickerPage> {
     final colors = Theme.of(context).colorScheme;
     final selected = (widget.selected ?? systemTone.id) == tone.id;
     final playing = _playing == tone.id;
-    final length = tone.lengthMs;
+    final previewable =
+        tone != systemTone || defaultTargetPlatform == TargetPlatform.android;
     return Card(
       elevation: 0,
       color: selected ? colors.primaryContainer : colors.surfaceContainerLowest,
@@ -229,8 +231,8 @@ class _TonePickerPageState extends State<TonePickerPage> {
           color: colors.primary,
         ),
         title: Text(tone.name),
-        subtitle: length == null ? null : Text(_shortDuration(length)),
-        trailing: length == null
+        subtitle: Text(previewable ? '响铃约30秒 · 可试听' : '使用手机的短提示音'),
+        trailing: !previewable
             ? null
             : Row(
                 mainAxisSize: MainAxisSize.min,

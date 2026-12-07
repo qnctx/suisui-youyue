@@ -63,7 +63,12 @@ final class ToneBridge: NSObject, UIDocumentPickerDelegate, AVAudioPlayerDelegat
       case "discard":
         work(result) { try self.removeFile(at: self.source(args)); return nil }
       case "playTone":
-        try play(tone(args), draft: false)
+        let file: URL
+        if args["reminder"] as? Bool == true {
+          guard let prepared = try reminderTone(args) else { throw ToneError.invalidChoice }
+          file = prepared
+        } else { file = try tone(args) }
+        try play(file, draft: false)
         result(nil)
       case "playClip":
         preview(args, result: result)
@@ -91,11 +96,31 @@ final class ToneBridge: NSObject, UIDocumentPickerDelegate, AVAudioPlayerDelegat
           try self.files.moveItem(at: draft, to: file)
           return nil
         }
+      case "toneData":
+        work(result) {
+          if args["id"] as? String == "system" { return nil }
+          return FlutterStandardTypedData(bytes: try Data(contentsOf: self.tone(args)))
+        }
+      case "installReminder":
+        work(result) {
+          guard let file = try self.reminderTone(args),
+                let data = args["data"] as? FlutterStandardTypedData
+          else { throw ToneError.invalidChoice }
+          try self.ensureDirectory(self.library)
+          try data.data.write(to: file, options: .atomic)
+          return nil
+        }
       case "removeTone":
-        work(result) { try self.removeFile(at: self.tone(args)); return nil }
+        work(result) {
+          try self.removeFile(at: self.tone(args))
+          if let file = try self.reminderTone(args) { try self.removeFile(at: file) }
+          return nil
+        }
       case "notificationSound":
-        let file = try tone(args)
-        result(files.fileExists(atPath: file.path) ? file.lastPathComponent : nil)
+        work(result) {
+          guard let file = try self.reminderTone(args) else { return nil }
+          return self.files.fileExists(atPath: file.path) ? file.lastPathComponent : nil
+        }
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -319,6 +344,12 @@ final class ToneBridge: NSObject, UIDocumentPickerDelegate, AVAudioPlayerDelegat
     guard builtin || (!builtinOnly && matches(id, "custom_[a-f0-9]{32}"))
     else { throw ToneError.invalidChoice }
     return library.appendingPathComponent(id).appendingPathExtension("wav")
+  }
+
+  private func reminderTone(_ args: [String: Any]) throws -> URL? {
+    if args["id"] as? String == "system" { return nil }
+    let original = try tone(args)
+    return library.appendingPathComponent("long29_v1_" + original.lastPathComponent)
   }
 
   private func matches(_ string: String, _ pattern: String) -> Bool {

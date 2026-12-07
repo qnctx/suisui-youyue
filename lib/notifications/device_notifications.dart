@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -6,6 +9,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../audio/tones.dart';
+import '../audio/reminder_wave.dart';
 import '../data/event_store.dart';
 import 'reminders.dart';
 
@@ -95,17 +99,21 @@ class DeviceNotifications implements NotificationGateway {
 
   @override
   Future<void> schedule(int id, PlannedReminder reminder) async {
-    final toneId = reminder.event.toneId;
-    final sound = toneId == null ? null : await audio.notificationSound(toneId);
+    final toneId = reminder.event.toneId ?? systemTone.id;
+    final sound = await audio.notificationSound(toneId);
     final androidSound = Platform.isAndroid && sound != null
         ? UriAndroidNotificationSound(sound)
         : null;
     final toneName = androidSound == null
         ? null
         : [
+            systemTone,
             ...builtInTones,
             ...await store.tones(),
           ].where((tone) => tone.id == toneId).firstOrNull?.name;
+    final channelTone = toneId == systemTone.id && sound != null
+        ? '${toneId}_${sha256.convert(utf8.encode(sound)).toString().substring(0, 12)}'
+        : toneId;
     await _plugin.zonedSchedule(
       id: id,
       title: reminder.title,
@@ -115,7 +123,9 @@ class DeviceNotifications implements NotificationGateway {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          androidSound == null ? _channel.id : 'annual_sound_$toneId',
+          androidSound == null
+              ? _channel.id
+              : 'annual_${reminderSoundVersion}_$channelTone',
           toneName == null ? _channel.name : '重要日子 · $toneName',
           importance: Importance.high,
           priority: Priority.high,

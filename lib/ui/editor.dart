@@ -8,6 +8,7 @@ import '../domain/event.dart';
 import 'date_editor.dart';
 import 'occurrence_preview.dart';
 import 'phone.dart';
+import 'reminder_time_picker.dart';
 import 'tone_picker.dart';
 
 class EventEditor extends StatefulWidget {
@@ -29,7 +30,13 @@ class _EventEditorState extends State<EventEditor> {
   late Reminder _lastEnabled = _reminder == Reminder.off
       ? Reminder.sameDay
       : _reminder;
-  late String? _tone = widget.event?.toneId;
+  late String? _tone = widget.event == null
+      ? builtInTones.first.id
+      : widget.event!.toneId;
+  late TimeOfDay _time = TimeOfDay(
+    hour: widget.event?.reminderHour ?? 9,
+    minute: widget.event?.reminderMinute ?? 0,
+  );
   bool _expanded = false;
   bool _busy = false;
   bool _dateRequired = false;
@@ -41,7 +48,9 @@ class _EventEditorState extends State<EventEditor> {
         _date?.label != old?.date.label ||
         _kind != (old?.kind ?? EventKind.birthday) ||
         _reminder != (old?.reminder ?? Reminder.sameDay) ||
-        _tone != old?.toneId;
+        _tone != (old == null ? builtInTones.first.id : old.toneId) ||
+        _time.hour != (old?.reminderHour ?? 9) ||
+        _time.minute != (old?.reminderMinute ?? 0);
   }
 
   @override
@@ -97,6 +106,12 @@ class _EventEditorState extends State<EventEditor> {
         _lastEnabled = next;
       });
     }
+  }
+
+  Future<void> _chooseTime() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final time = await pickReminderTime(context, _time);
+    if (time != null && mounted) setState(() => _time = time);
   }
 
   Future<T?> _choose<T>(
@@ -199,6 +214,8 @@ class _EventEditorState extends State<EventEditor> {
       date: _date!,
       reminder: _reminder,
       toneId: _tone,
+      reminderHour: _time.hour,
+      reminderMinute: _time.minute,
     );
     _apply(() => widget.book.save(record));
   }
@@ -292,9 +309,15 @@ class _EventEditorState extends State<EventEditor> {
                           if (_reminder != Reminder.off) ...[
                             _EditRow(
                               icon: Icons.schedule_rounded,
-                              title: '提醒时间',
-                              value: '${_reminder.label} 09:00',
+                              title: '提前提醒',
+                              value: _reminder.label,
                               onTap: _chooseReminder,
+                            ),
+                            _EditRow(
+                              icon: Icons.schedule_rounded,
+                              title: '提醒时间',
+                              value: clockLabel(_time.hour, _time.minute),
+                              onTap: _chooseTime,
                             ),
                             _EditRow(
                               icon: Icons.music_note_rounded,
@@ -347,6 +370,8 @@ class _EventEditorState extends State<EventEditor> {
                               .from(date, book.clock())
                               .first,
                           reminder: _reminder,
+                          reminderHour: _time.hour,
+                          reminderMinute: _time.minute,
                         ),
                       ),
                     if (_error != null)

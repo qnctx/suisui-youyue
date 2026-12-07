@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:suisui_youyue/daybook.dart';
 import 'package:suisui_youyue/domain/annual_date.dart';
@@ -17,6 +19,8 @@ void main() {
     String name = '妈妈',
     Reminder reminder = Reminder.sameDay,
     String? toneId,
+    int hour = 9,
+    int minute = 0,
   }) => Event(
     id: id,
     name: name,
@@ -24,6 +28,8 @@ void main() {
     date: AnnualDate(calendar: CalendarKind.solar, month: month, day: day),
     reminder: reminder,
     toneId: toneId,
+    reminderHour: hour,
+    reminderMinute: minute,
   );
   List<PlannedReminder> plan(Event e, tz.TZDateTime now) => planReminders(
     events: [e],
@@ -31,6 +37,80 @@ void main() {
     now: now,
     capacity: 64,
   );
+
+  test('自定义时分用于提前提醒、时区和当天未过时的预览', () {
+    final now = tz.TZDateTime(tz.UTC, 2026, 12, 7, 10);
+    final e = event(12, 7, hour: 18, minute: 47);
+    expect(
+      plan(e, now).first.fireAt,
+      tz.TZDateTime(tz.UTC, 2026, 12, 7, 18, 47),
+    );
+    expect(
+      nextReminderTime(
+        AnnualCalendar().from(e.date, now),
+        0,
+        DateTime(2026, 12, 7, 10),
+        hour: 18,
+        minute: 47,
+      ),
+      DateTime(2026, 12, 7, 18, 47),
+    );
+    final ny = tz.getLocation('America/New_York');
+    final spring = plan(
+      event(3, 10, reminder: Reminder.threeDays, hour: 6, minute: 25),
+      tz.TZDateTime(ny, 2025, 1, 1),
+    ).first.fireAt;
+    expect(spring.toUtc(), DateTime.utc(2025, 3, 7, 11, 25));
+    final autumn = plan(
+      event(11, 3, reminder: Reminder.threeDays, hour: 20, minute: 17),
+      tz.TZDateTime(ny, 2025, 1, 1),
+    ).first.fireAt;
+    expect(autumn.toUtc(), DateTime.utc(2025, 11, 1, 0, 17));
+  });
+
+  test('修改提醒时分取消旧排程并写入新时刻', () async {
+    final api = TestNotifications();
+    final book = testBook(api, () => DateTime.utc(2026, 12, 7, 8));
+    await book.save(event(12, 7, id: null));
+    final previous = api.requests.values.toSet();
+    final id = book.upcoming.single.event.id;
+    await book.save(event(12, 7, id: id, hour: 18, minute: 47));
+    expect(api.cancelled.length, previous.length);
+    expect(api.requests.values.toSet().intersection(previous), isEmpty);
+    expect(
+      api.details.values.first.fireAt,
+      tz.TZDateTime(tz.UTC, 2026, 12, 7, 18, 47),
+    );
+  });
+
+  test('旧09点历史迁移后向西跨时区不会重发同一次提醒', () async {
+    final api = TestNotifications()
+      ..zone = tz.getLocation('America/Los_Angeles');
+    final now = DateTime.utc(2025, 3, 2, 12);
+    final book = testBook(api, () => now);
+    await book.store.writeDeadlines({
+      jsonEncode([1, 2025, 'solar', 3, 2, false, 0]): DateTime.utc(
+        2025,
+        3,
+        2,
+        9,
+      ).millisecondsSinceEpoch,
+    });
+    final scheduler = ReminderScheduler(
+      api,
+      book.store,
+      book.calendar,
+      () => now,
+    );
+    await scheduler.sync([event(3, 2)]);
+    expect(api.details.values.first.fireAt.year, 2026);
+    expect(
+      (await book.store.readDeadlines()).keys.every(
+        (key) => (jsonDecode(key) as List).length == 9,
+      ),
+      isTrue,
+    );
+  });
 
   test('活动未到但提前提醒已过，保留下一年的提醒', () {
     final now = tz.TZDateTime(tz.UTC, 2025, 6, 3, 10);

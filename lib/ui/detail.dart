@@ -72,6 +72,8 @@ class EventDetailPage extends StatelessWidget {
                   date: event.date,
                   occurrence: current.occurrence,
                   reminder: event.reminder,
+                  reminderHour: event.reminderHour,
+                  reminderMinute: event.reminderMinute,
                 ),
                 const SizedBox(height: 16),
                 Card(
@@ -91,7 +93,7 @@ class EventDetailPage extends StatelessWidget {
                         subtitle: Text(
                           event.reminder == Reminder.off
                               ? '已关闭'
-                              : '${event.reminder.label} 09:00',
+                              : '${event.reminder.label} ${event.reminderTimeLabel}',
                         ),
                       ),
                       if (event.reminder != Reminder.off)

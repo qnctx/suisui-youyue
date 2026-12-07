@@ -29,8 +29,16 @@ class Event {
     required this.date,
     required this.reminder,
     this.toneId,
+    this.reminderHour = 9,
+    this.reminderMinute = 0,
   }) : name = name.trim() {
     if (this.name.isEmpty) throw ArgumentError('请填写名称');
+    if (reminderHour < 0 ||
+        reminderHour > 23 ||
+        reminderMinute < 0 ||
+        reminderMinute > 59) {
+      throw ArgumentError('提醒时间无效');
+    }
   }
 
   final int? id;
@@ -39,6 +47,10 @@ class Event {
   final AnnualDate date;
   final Reminder reminder;
   final String? toneId;
+  final int reminderHour;
+  final int reminderMinute;
+
+  String get reminderTimeLabel => clockLabel(reminderHour, reminderMinute);
 
   Map<String, Object?> toMap() => {
     'name': name,
@@ -49,6 +61,8 @@ class Event {
     'day': date.day,
     'leapMonth': date.leapMonth,
     'reminder': reminder.name,
+    'reminderHour': reminderHour,
+    'reminderMinute': reminderMinute,
     if (toneId != null) 'tone': toneId,
   };
 
@@ -65,5 +79,10 @@ class Event {
     ),
     reminder: Reminder.values.byName(row['reminder'] as String),
     toneId: row['tone'] as String?,
+    reminderHour: row['reminderHour'] as int? ?? 9,
+    reminderMinute: row['reminderMinute'] as int? ?? 0,
   );
 }
+
+String clockLabel(int hour, int minute) =>
+    '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';

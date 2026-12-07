@@ -38,6 +38,12 @@ void main() {
     expect(read.date.year, isNull);
     expect(read.reminder, Reminder.oneDay);
     expect(read.toneId, isNull);
+    expect((read.reminderHour, read.reminderMinute), (9, 0));
+    final legacy = read.toMap()
+      ..remove('reminderHour')
+      ..remove('reminderMinute');
+    final migrated = Event.fromMap(read.id!, legacy);
+    expect((migrated.reminderHour, migrated.reminderMinute), (9, 0));
     const tone = Tone(
       'custom_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       '外婆的录音',
@@ -52,6 +58,8 @@ void main() {
         date: date,
         reminder: Reminder.off,
         toneId: tone.id,
+        reminderHour: 20,
+        reminderMinute: 37,
       ),
     );
     expect(edited.id, saved.id);
@@ -60,6 +68,7 @@ void main() {
     db = await databaseFactoryIo.openDatabase(file);
     store = EventStore(() async => db);
     expect((await store.all()).single.toneId, tone.id);
+    expect((await store.all()).single.reminderTimeLabel, '20:37');
     final audio = (await store.tones()).single;
     expect(
       (audio.id, audio.name, audio.lengthMs),

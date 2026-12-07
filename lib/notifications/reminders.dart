@@ -19,19 +19,31 @@ DateTime reminderDay(Occurrence occurrence, int daysAhead) {
   return DateTime.utc(date.year, date.month, date.day - daysAhead);
 }
 
-DateTime localReminderTime(Occurrence occurrence, int daysAhead) {
+DateTime localReminderTime(
+  Occurrence occurrence,
+  int daysAhead, {
+  int hour = 9,
+  int minute = 0,
+}) {
   final day = reminderDay(occurrence, daysAhead);
-  return DateTime(day.year, day.month, day.day, 9);
+  return DateTime(day.year, day.month, day.day, hour, minute);
 }
 
 DateTime? nextReminderTime(
   Iterable<Occurrence> occurrences,
   int daysAhead,
-  DateTime now,
-) {
+  DateTime now, {
+  int hour = 9,
+  int minute = 0,
+}) {
   final end = DateTime(now.year + planningYears, now.month, now.day);
   for (final occurrence in occurrences) {
-    final time = localReminderTime(occurrence, daysAhead);
+    final time = localReminderTime(
+      occurrence,
+      daysAhead,
+      hour: hour,
+      minute: minute,
+    );
     if (!civilDay(time).isBefore(civilDay(end))) break;
     if (time.isAfter(now)) return time;
   }
@@ -46,7 +58,7 @@ class PlannedReminder {
   final tz.TZDateTime fireAt;
   final String _revision;
 
-  // A westward trip can put the same 09:00 in the future a second time.
+  // A westward trip can put the same local clock time in the future again.
   // Identity excludes the device zone and the editable display name.
   late final String occurrenceKey = jsonEncode([
     event.id,
@@ -56,6 +68,8 @@ class PlannedReminder {
     event.date.day,
     event.date.leapMonth,
     event.reminder.days,
+    event.reminderHour,
+    event.reminderMinute,
   ]);
 
   String get title => event.name;
@@ -89,7 +103,8 @@ List<PlannedReminder> planReminders({
         day.year,
         day.month,
         day.day,
-        9,
+        event.reminderHour,
+        event.reminderMinute,
       );
       if (!fireAt.isAfter(now)) continue;
       final reminder = PlannedReminder(event, occurrence, fireAt, revision);
@@ -152,13 +167,27 @@ class ReminderScheduler {
     }
     final allowed = await gateway.allowed(request: requestPermission);
     final old = await history.readDeadlines();
+    final migrated = <String, int>{};
+    for (final entry in old.entries) {
+      var key = entry.key;
+      try {
+        final parts = jsonDecode(key);
+        // Earlier releases stored an implicit 09:00 without clock fields.
+        if (parts is List && parts.length == 7) {
+          key = jsonEncode([...parts, 9, 0]);
+        }
+      } on FormatException {
+        // Keep unknown history entries until the ordinary expiry cutoff.
+      }
+      migrated[key] = entry.value;
+    }
     final zone = allowed && revisions.isNotEmpty
         ? await gateway.deviceZone()
         : tz.UTC;
     final now = tz.TZDateTime.from(clock(), zone);
     // Retain elapsed deadlines across all possible device time-zone jumps.
     final cutoff = now.subtract(const Duration(days: 3)).millisecondsSinceEpoch;
-    final elapsed = Map.of(old)
+    final elapsed = Map.of(migrated)
       ..removeWhere(
         (_, time) => time < cutoff || time > now.millisecondsSinceEpoch,
       );

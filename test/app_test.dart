@@ -52,6 +52,67 @@ Event annual(
 );
 
 void main() {
+  testWidgets(
+    '两端自定义提醒时分，取消不生效，保存重开保留',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final gateway = TestNotifications();
+      final book = testBook(gateway, () => DateTime(2026, 12, 7, 8));
+      await tester.pumpWidget(SuisuiApp(book: book));
+      await tester.pumpAndSettle();
+      await openEditor(tester);
+      await tester.enterText(find.byType(TextFormField), '妈妈生日');
+      await tapText(tester, '日期');
+      await tapText(tester, '确定日期');
+
+      Future<void> chooseClock() async {
+        await tapText(tester, '提醒时间');
+        if (defaultTargetPlatform == TargetPlatform.iOS) {
+          tester
+              .widget<ios.CupertinoDatePicker>(
+                find.byType(ios.CupertinoDatePicker),
+              )
+              .onDateTimeChanged(DateTime(2000, 1, 1, 18, 47));
+        } else {
+          final inputs = find.descendant(
+            of: find.byType(TimePickerDialog),
+            matching: find.byType(TextField),
+          );
+          expect(inputs, findsNWidgets(2));
+          await tester.enterText(inputs.at(0), '18');
+          await tester.enterText(inputs.at(1), '47');
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await chooseClock();
+      await tapText(tester, '取消');
+      expect(find.text('09:00'), findsOneWidget);
+      await chooseClock();
+      await tapText(tester, '确定');
+      expect(find.text('18:47'), findsOneWidget);
+      expect(find.text('下次提醒　2026年12月7日 18:47'), findsOneWidget);
+      await tapText(tester, '保存');
+      final saved = book.upcoming.single.event;
+      expect((saved.reminderHour, saved.reminderMinute), (18, 47));
+      expect(gateway.details.values.first.fireAt.hour, 18);
+      expect(gateway.details.values.first.fireAt.minute, 47);
+      await tapText(tester, '妈妈生日');
+      expect(find.text('当天 18:47'), findsOneWidget);
+      await tapText(tester, '编辑');
+      expect(find.text('18:47'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets('安卓新增、拒绝权限、编辑、恢复权限和删除', (tester) async {
     final api = TestNotifications()..granted = false;
     final book = testBook(api, () => DateTime(2025, 5, 2, 8));
@@ -78,7 +139,7 @@ void main() {
     await tapText(tester, '更多选项');
     await tapText(tester, '类型');
     await tapText(tester, '纪念日');
-    await tapText(tester, '提醒时间');
+    await tapText(tester, '提前提醒');
     await tapText(tester, '提前 3 天');
     await tapText(tester, '保存');
     expect(find.text('父母'), findsOneWidget);

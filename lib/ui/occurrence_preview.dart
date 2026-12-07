@@ -12,12 +12,16 @@ class OccurrencePreview extends StatelessWidget {
     required this.date,
     required this.occurrence,
     required this.reminder,
+    this.reminderHour = 9,
+    this.reminderMinute = 0,
   });
 
   final Daybook book;
   final AnnualDate date;
   final Occurrence occurrence;
   final Reminder reminder;
+  final int reminderHour;
+  final int reminderMinute;
 
   @override
   Widget build(BuildContext context) {
@@ -25,9 +29,21 @@ class OccurrencePreview extends StatelessWidget {
     final lead = reminder.days;
     final upcomingReminder = lead == null
         ? null
-        : nextReminderTime(book.calendar.from(date, now), lead, now);
+        : nextReminderTime(
+            book.calendar.from(date, now),
+            lead,
+            now,
+            hour: reminderHour,
+            minute: reminderMinute,
+          );
     final missed =
-        lead != null && !localReminderTime(occurrence, lead).isAfter(now);
+        lead != null &&
+        !localReminderTime(
+          occurrence,
+          lead,
+          hour: reminderHour,
+          minute: reminderMinute,
+        ).isAfter(now);
     final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
@@ -60,7 +76,9 @@ class OccurrencePreview extends StatelessWidget {
           if (upcomingReminder != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text('下次提醒　${solarLabel(upcomingReminder)} 09:00'),
+              child: Text(
+                '下次提醒　${solarLabel(upcomingReminder)} ${clockLabel(reminderHour, reminderMinute)}',
+              ),
             )
           else if (lead != null)
             const Padding(

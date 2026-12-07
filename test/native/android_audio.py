@@ -68,10 +68,13 @@ def require_alarm(filename):
     saved = ElementTree.fromstring(state).find("./string[@name='scheduled_notifications']")
     assert saved is not None and saved.text, state
     alarms = json.loads(saved.text)
-    channel = "annual_sound_" + Path(filename).stem
-    uri = f"content://{AUTHORITY}/sounds/{filename}"
-    matches = [alarm for alarm in alarms if alarm.get("channelId") == channel and alarm.get("sound") == uri]
-    assert matches, (channel, uri)
+    prepared = 'long29_v1_' + filename
+    uri = f"content://{AUTHORITY}/sounds/{prepared}"
+    matches = [alarm for alarm in alarms if alarm.get("sound") == uri]
+    assert matches, uri
+    channel = matches[0]['channelId']
+    assert channel.startswith('annual_long29_v1_'), channel
+    assert abs(wave_info(prepared) - 29.0) < 0.002, prepared
     return channel, uri, matches[0]
 
 
@@ -174,12 +177,23 @@ def main():
     run("shell", "input", "keyevent", "66")
     tap("日期")
     tap("确定日期", scroll=True)
+    tap("提醒时间")
+    tap(predicate=lambda node: node['class'].endswith('EditText') and node['text'] == '00')
+    run('shell', 'input', 'keyevent', '123')
+    run('shell', 'input', 'keyevent', '67')
+    run('shell', 'input', 'keyevent', '67')
+    run('shell', 'input', 'text', '17')
+    tap('确定')
+    locate('09:17')
     tap("铃声")
     tap("草莓叮咚")
     tap("保存", scroll=True)
     locate(RECORD)
     assert abs(wave_info("berry_bell.wav") - 1.55) < 0.01
-    print("Built-in WAV installed and scheduled", require_alarm("berry_bell.wav")[:2], flush=True)
+    first_alarm = require_alarm('berry_bell.wav')
+    scheduled_time = datetime.fromisoformat(first_alarm[2]['scheduledDateTime'])
+    assert (scheduled_time.hour, scheduled_time.minute) == (9, 17), scheduled_time
+    print("Custom 09:17 and 29-second built-in WAV scheduled", first_alarm[:2], flush=True)
 
     tap(RECORD)
     tap("编辑")
@@ -189,6 +203,18 @@ def main():
     locate("日子详情")
     assert abs(wave_info("preset_rabbit_knock.wav") - 1.21) < 0.01
     print("New preset WAV installed and scheduled", require_alarm("preset_rabbit_knock.wav")[:2], flush=True)
+
+    tap('编辑')
+    tap('铃声')
+    tap('系统默认')
+    tap('保存', scroll=True)
+    locate('日子详情')
+    defaults = [name for name in sound_files() if name.startswith('long29_v1_system_')]
+    assert len(defaults) == 1, defaults
+    default_wave = defaults[0]
+    assert abs(wave_info(default_wave) - 29) < 0.002
+    require_alarm(default_wave.removeprefix('long29_v1_'))
+    print('Default system notification sound extended to 29 seconds', default_wave, flush=True)
 
     tap("编辑")
     tap("铃声")
@@ -252,7 +278,8 @@ def main():
     locate("suisui-cut-source")
     assert imported in sound_files()
     require_alarm(imported)
-    print(json.dumps({"builtin": True, "newPreset": True, "deviceTone": True, "recorded": True,
+    print(json.dumps({"customTime": "09:17", "ringSeconds": 29, "systemDefaultLong": True,
+                      "builtin": True, "newPreset": True, "deviceTone": True, "recorded": True,
                       "importedSeconds": length, "survivedProcessRestart": True}), flush=True)
 
 

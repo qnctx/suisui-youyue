@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import 'reminder_wave.dart';
+
 const maxToneMs = 29000;
 const minToneMs = 200;
 const systemTone = Tone('system', '系统默认');
@@ -98,8 +100,17 @@ class ToneAudio {
       _channel.invokeMethod<void>('discard', {'token': source.token});
 
   Future<void> playTone(Tone tone) async {
-    await _ensureBuiltin(tone.id);
-    await _channel.invokeMethod<void>('playTone', {'id': tone.id});
+    final sound = await notificationSound(tone.id);
+    if (sound == null) {
+      throw PlatformException(
+        code: 'audio',
+        message: '系统默认铃声当前不可试听，请选择应用内置铃声。',
+      );
+    }
+    await _channel.invokeMethod<void>('playTone', {
+      'id': tone.id,
+      'reminder': true,
+    });
   }
 
   Future<void> playClip(AudioSource source, ClipRange range) =>
@@ -115,7 +126,20 @@ class ToneAudio {
 
   Future<String?> notificationSound(String id) async {
     await _ensureBuiltin(id);
-    return _channel.invokeMethod<String>('notificationSound', {'id': id});
+    final args = {'id': id};
+    final cached = await _channel.invokeMethod<String>(
+      'notificationSound',
+      args,
+    );
+    if (cached != null) return cached;
+    final data = await _channel.invokeMethod<Uint8List>('toneData', args);
+    if (data == null) return null;
+    final prepared = prepareReminderWave(data);
+    await _channel.invokeMethod<void>('installReminder', {
+      'id': id,
+      'data': prepared,
+    });
+    return _channel.invokeMethod<String>('notificationSound', args);
   }
 
   Future<void> _ensureBuiltin(String id) async {
