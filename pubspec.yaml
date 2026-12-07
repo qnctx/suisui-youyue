@@ -1,7 +1,7 @@
 name: suisui_youyue
 description: 岁岁有约，按公历或农历逐年提醒重要日子。
 publish_to: none
-version: 1.2.0+3
+version: 1.2.1+4
 
 environment:
   sdk: ^3.14.0
