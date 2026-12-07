@@ -2,24 +2,30 @@ import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
 // CI uses Google's HTTPS mirror for Maven Central, including plugin buildscripts.
 // Keep Google's Android repository and Gradle Plugin Portal available.
-def mirrorCentral = { repositories ->
+def mirrorCentral = { repositories, boolean addMirror ->
     repositories.withType(MavenArtifactRepository).all { repository ->
         if (repository.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
             repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
         }
     }
-    repositories.maven {
-        name = 'MavenCentralGoogleMirror'
-        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    if (addMirror) {
+        repositories.maven {
+            name = 'MavenCentralGoogleMirror'
+            url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+        }
     }
 }
 
 gradle.beforeSettings { settings ->
-    mirrorCentral(settings.pluginManagement.repositories)
-    mirrorCentral(settings.dependencyResolutionManagement.repositories)
+    mirrorCentral(settings.pluginManagement.repositories, true)
+    // A nonempty plugin repository list disables Gradle's implicit portal.
+    settings.pluginManagement.repositories.gradlePluginPortal()
+    mirrorCentral(settings.dependencyResolutionManagement.repositories, true)
 }
 
 gradle.beforeProject { project ->
-    mirrorCentral(project.buildscript.repositories)
-    mirrorCentral(project.repositories)
+    mirrorCentral(project.buildscript.repositories, true)
+    // Flutter's included Gradle build forbids adding project repositories.
+    // Rewrite declarations where they exist; settings already supply the mirror.
+    mirrorCentral(project.repositories, false)
 }

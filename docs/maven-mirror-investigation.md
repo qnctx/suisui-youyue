@@ -46,4 +46,8 @@
 
 ## 验证
 
-修正位于[CI初始化脚本](../ci/maven-central-mirror.init.gradle)。本机Gradle9.5.0冒烟测试通过，覆盖pluginManagement、dependencyResolutionManagement、根项目及子项目的普通仓库和buildscript仓库，并验证后添加的mavenCentral也被改写；2秒内BUILD SUCCESSFUL。云端重跑结果尚待补记，尚不把云端修复标记为成功。
+修正位于[CI初始化脚本](../ci/maven-central-mirror.init.gradle)。首轮本机仓库URL冒烟测试通过，但[云端重跑](https://github.com/qnctx/suisui-youyue/actions/runs/47846886906)暴露Flutter included build启用FAIL_ON_PROJECT_REPOS，禁止新增项目仓库。修正为项目仓库只改写已有声明，镜像仅主动加到settings与buildscript。
+
+随后真实Flutter工程的离线解析发现，提前加入pluginManagement仓库会关闭Gradle隐含的Plugin Portal默认项，已显式保留该仓库。初次离线运行还因镜像URL尚无本机缓存而无法解析Kotlin插件；这不记为功能验证成功。
+
+最终本机Gradle9.5.0组合构建冒烟测试通过，覆盖pluginManagement、dependencyResolutionManagement、根/子项目buildscript、后添加的mavenCentral，以及FAIL_ON_PROJECT_REPOS的included build和Plugin Portal；1秒内BUILD SUCCESSFUL。实际Flutter Android工程使用同一初始化脚本联网执行Gradle help，经过app、flutter_local_notifications、flutter_timezone、jni、jni_flutter完整配置，2分15秒BUILD SUCCESSFUL。云端原生验收结果待补记，尚不把云端验证标为通过。
