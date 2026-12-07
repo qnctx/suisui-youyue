@@ -118,6 +118,16 @@ xcrun simctl launch booted io.github.qnctx.suisuiYouyue
 
 ## 验证记录
 
+### v1.2
+
+2026-12-07 使用 Flutter 3.50.1 运行静态检查，零问题，全部 27 项 Flutter 测试通过。覆盖两端试听新旧内置铃声，以及安卓取消选择、再次选择同一段系统音频和保存后重新安排提醒。逐个核对全部 12 个 WAV 的格式、时长和包内内容。[铃声调研](docs/github-references.md#扩充通知铃声)
+
+安卓 release APK 版本为 1.2.0，版本号为 3，使用 API 37 编译，包含 arm64-v8a、armeabi-v7a 和 x86_64，通过 APK v2 签名和 ZIP 完整性检查。该包使用的测试证书与 v1.1 不同，系统无法将它覆盖安装到 v1.1 测试包上。APK 的 SHA-256 为 `1f4dd8659c0b355a9fc2df5afdfc743a8da084ac82f5f914ac896b75e9a29fb4`。
+
+Android 36 AOSP 模拟器的系统铃声窗口首屏显示了 14 种声音。选中首项后成功转为本机 WAV，并在系统待发通知中查到对应声音 URI。也验证了新版内置铃声、录音和文件导入。文件导入铃声通过关屏后的通知接收器测试，重新打开应用后仍保留所选铃声。[安卓原生验收](https://github.com/qnctx/suisui-youyue/actions/runs/47815397044)
+
+两份 iPhone ZIP 均已下载并验证 SHA-256、ZIP 完整性、应用标识、版本 1.2.0、最低 iOS 15.0，以及包内 12 个 WAV。模拟器包同时支持 ARM64 和 x86_64，已在 iPhone 模拟器安装和启动。未签名真机包支持 ARM64。真机按时响铃待实测。[iPhone 构建记录](https://github.com/qnctx/suisui-youyue/actions/runs/47814598328)
+
 ### v1.1
 
 2026-12-06 使用 Flutter 3.50.1 运行静态检查，零问题，全部 26 项 Flutter 测试通过。覆盖两端日期录入、农历换算、试听、文件剪辑、录音流程、铃声选择及将铃声重新排入通知。用 macOS 的 AVFoundation 实测 iOS 共用的剪辑函数，从 WAV 和 AIFF 分别提取了 0.74 秒片段并输出单声道 PCM16，也验证了长度限制。
