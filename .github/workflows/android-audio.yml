@@ -31,7 +31,27 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Build the app
         run: |
+          set -o pipefail
           flutter pub get --enforce-lockfile
+          build_log="$RUNNER_TEMP/android-build.log"
+          if flutter build apk --debug --no-pub 2>&1 | tee "$build_log"; then
+            exit 0
+          fi
+          if ! grep -qE 'repo\.maven\.apache\.org.*status code 429' "$build_log"; then
+            exit 1
+          fi
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          cat > "$init_dir/maven-central-fallback.init.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              def plugins = settings.pluginManagement.repositories
+              plugins.google()
+              plugins.maven { url = mirror }
+              plugins.gradlePluginPortal()
+              settings.dependencyResolutionManagement.repositories.maven { url = mirror }
+          }
+          GRADLE
           flutter build apk --debug --no-pub
       - name: Allow the hosted worker to use KVM
         run: |
