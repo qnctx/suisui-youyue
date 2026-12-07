@@ -50,4 +50,6 @@
 
 随后真实Flutter工程的离线解析发现，提前加入pluginManagement仓库会关闭Gradle隐含的Plugin Portal默认项，已显式保留该仓库。初次离线运行还因镜像URL尚无本机缓存而无法解析Kotlin插件；这不记为功能验证成功。
 
-最终本机Gradle9.5.0组合构建冒烟测试通过，覆盖pluginManagement、dependencyResolutionManagement、根/子项目buildscript、后添加的mavenCentral，以及FAIL_ON_PROJECT_REPOS的included build和Plugin Portal；1秒内BUILD SUCCESSFUL。实际Flutter Android工程使用同一初始化脚本联网执行Gradle help，经过app、flutter_local_notifications、flutter_timezone、jni、jni_flutter完整配置，2分15秒BUILD SUCCESSFUL。云端原生验收结果待补记，尚不把云端验证标为通过。
+最终本机Gradle9.5.0组合构建冒烟测试通过，覆盖pluginManagement、dependencyResolutionManagement、根/子项目buildscript、后添加的mavenCentral，以及FAIL_ON_PROJECT_REPOS的included build和Plugin Portal；1秒内BUILD SUCCESSFUL。实际Flutter Android工程使用同一初始化脚本联网执行Gradle help，经过app、flutter_local_notifications、flutter_timezone、jni、jni_flutter完整配置，2分15秒BUILD SUCCESSFUL。
+
+最终[云端作业](https://github.com/qnctx/suisui-youyue/actions/runs/47848733560)在beb219d提交通过：镜像配置、Android编译和Android36模拟器原生声音验收全部成功。原生结果为09:17排程、29秒系统默认/内置/导入/录音声音、关屏通知接收器及进程重开保留。此结果证明本次依赖解析与完整CI恢复，不推断外部镜像永不出现可用性问题。
